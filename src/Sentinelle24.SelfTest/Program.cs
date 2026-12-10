@@ -699,7 +699,7 @@ using (var coinbaseConsensus = JsonDocument.Parse(
         new MarketQuote("SOL-EUR", 111.79, 111.81, 111.8, levNow, "Coinbase"), null,
         new[] { new MarketMoveEvent(levNow, "SOL-EUR", MarketMoveKind.RapidRise, 0.02, 111.8) }, 0.04));
     Check(
-        bullish.Stance == AgentStance.Buy && bullish.Opinions.Count == 5 &&
+        bullish.Stance == AgentStance.Buy && bullish.Opinions.Count == AgentCouncil.AllAgents.Count &&
         bullish.Opinions.Single(opinion => opinion.Agent == AgentCouncil.TrendAgent).Stance == AgentStance.Buy &&
         bullish.Opinions.Single(opinion => opinion.Agent == AgentCouncil.BookAgent).Stance == AgentStance.Buy,
         "Agents IA : tendance, carnet et moniteur haussiers donnent un avis d'achat");
@@ -728,6 +728,50 @@ using (var coinbaseConsensus = JsonDocument.Parse(
     Check(
         intent is { Side: TradeSide.Long, Close: false } && cooled is null && flip is { Close: true },
         "Agent trader : achète sur avis net, respecte la pause, ferme quand l'avis se retourne");
+
+    // --- Agents spécialisés qui se notent et s'améliorent ---
+    var oversold = Enumerable.Range(0, 40).Select(index => 120 - index * 0.5).Append(100.6).ToList();
+    var oscillator = AgentCouncil.Oscillator(new AgentContext("ETH-EUR", oversold, null, null, null, Array.Empty<MarketMoveEvent>(), 0));
+    var breadthUp = AgentCouncil.Market(new AgentContext("ETH-EUR", rising, null, null, null, Array.Empty<MarketMoveEvent>(), 0, MarketBreadth: 0.8));
+    var flat = Enumerable.Range(0, 60).Select(index => 100 + (index % 2) * 0.05).ToList();
+    var feeGuard = AgentCouncil.Evaluate(new AgentContext("ETH-EUR", flat, new BookSentiment(0.9, 0.1, 9, 1), null, null,
+        Array.Empty<MarketMoveEvent>(), 0, RoundTripCost: 0.013));
+    Check(oscillator.Stance == AgentStance.Buy && breadthUp.Stance == AgentStance.Buy &&
+          feeGuard.Opinions.Single(opinion => opinion.Agent == AgentCouncil.FeeAgent).Stance == AgentStance.Caution &&
+          feeGuard.Stance == AgentStance.Neutral && feeGuard.Summary.Contains("Frais", StringComparison.Ordinal),
+        "Agents spécialisés : RSI de survente, climat des marchés, et agent frais qui freine un trade trop petit");
+
+    var learning = new AgentPerformanceTracker(TimeSpan.FromMinutes(30), 0.005, TimeSpan.FromMinutes(5));
+    var learnStart = levNow;
+    for (var round = 0; round < 30; round++)
+    {
+        var at = learnStart.AddMinutes(round * 10);
+        var calls = new AgentVerdict(new[]
+        {
+            new AgentOpinion(AgentCouncil.TrendAgent, AgentStance.Buy, 1, "t"),
+            new AgentOpinion(AgentCouncil.BookAgent, AgentStance.Sell, 1, "b"),
+            new AgentOpinion(AgentCouncil.RiskAgent, AgentStance.Caution, 1, "r")
+        }, AgentStance.Neutral, 0, "");
+        learning.Record("BTC-EUR", calls, 100, at);
+    }
+    var duplicate = learning.Record("BTC-EUR", bullish, 100, learnStart.AddMinutes(1));
+    var judgedCalls = learning.Resolve(_ => 102, learnStart.AddMinutes(300));
+    var weights = learning.Weights();
+    var restoredLearning = new AgentPerformanceTracker();
+    var restoredOk = restoredLearning.TryRestore(learning.Export()) &&
+                     Math.Abs(restoredLearning.Weights()[AgentCouncil.TrendAgent] - weights[AgentCouncil.TrendAgent]) < 1e-12;
+    Check(!duplicate && judgedCalls > 0 && weights[AgentCouncil.TrendAgent] > 1.3 && weights[AgentCouncil.BookAgent] < 0.7 &&
+          weights[AgentCouncil.RiskAgent] == 1,
+        "Agents qui apprennent : l'agent qui a eu raison pèse plus, celui qui s'est trompé pèse moins");
+    Check(restoredOk && learning.CoachSummary().Contains(AgentCouncil.TrendAgent, StringComparison.Ordinal),
+        "Agents qui apprennent : bilan sauvegardé et restauré, l'agent coach nomme le plus fiable");
+
+    var mixed = new AgentContext("SOL-EUR", rising, new BookSentiment(0.2, 0.8, 2_000, 8_000), null, null,
+        Array.Empty<MarketMoveEvent>(), 0);
+    var trustTrend = AgentCouncil.Evaluate(mixed, new Dictionary<string, double> { [AgentCouncil.TrendAgent] = 2, [AgentCouncil.BookAgent] = 0.25 });
+    var trustBook = AgentCouncil.Evaluate(mixed, new Dictionary<string, double> { [AgentCouncil.TrendAgent] = 0.25, [AgentCouncil.BookAgent] = 2 });
+    Check(trustTrend.Score > trustBook.Score,
+        "Agents qui apprennent : le conseil suit davantage l'agent le plus fiable");
 }
 {
     var ticketSettings = new LeverageSettings(10, 0.0005, 0, 0.005, 0);

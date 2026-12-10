@@ -30,7 +30,9 @@ public sealed record AgentContext(
     IReadOnlyList<MarketMoveEvent> RecentMoves,
     double Change24h,
     LeveragedPosition? LeveragedPosition = null,
-    PaperPosition? SpotPosition = null);
+    PaperPosition? SpotPosition = null,
+    double RoundTripCost = 0.013,
+    double? MarketBreadth = null);
 
 public sealed record AgentVerdict(
     IReadOnlyList<AgentOpinion> Opinions,
@@ -50,8 +52,22 @@ public static class AgentCouncil
     public const string MonitorAgent = "Agent moniteur";
     public const string ConsensusAgent = "Agent consensus";
     public const string RiskAgent = "Agent risque";
+    public const string OscillatorAgent = "Agent oscillateurs";
+    public const string MarketAgent = "Agent marché global";
+    public const string FeeAgent = "Agent frais";
 
-    public static AgentVerdict Evaluate(AgentContext context)
+    /// <summary>Agents qui donnent une direction (achat / vente). Risque et frais ne font que freiner.</summary>
+    public static IReadOnlyList<string> DirectionalAgents { get; } =
+        new[] { TrendAgent, BookAgent, MonitorAgent, ConsensusAgent, OscillatorAgent, MarketAgent };
+
+    public static IReadOnlyList<string> AllAgents { get; } =
+        DirectionalAgents.Concat(new[] { RiskAgent, FeeAgent }).ToList();
+
+    /// <summary>
+    /// Synthèse du conseil. <paramref name="weights"/> vient du suivi des performances :
+    /// un agent qui a souvent eu raison pèse plus, un agent souvent faux pèse moins.
+    /// </summary>
+    public static AgentVerdict Evaluate(AgentContext context, IReadOnlyDictionary<string, double>? weights = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         var opinions = new List<AgentOpinion>
@@ -60,18 +76,28 @@ public static class AgentCouncil
             Book(context),
             Monitor(context),
             Consensus(context),
-            Risk(context)
+            Oscillator(context),
+            Market(context),
+            Risk(context),
+            Fees(context)
         };
-        // Score de −1 (vente) à +1 (achat) ; la prudence du risque réduit l'enthousiasme.
-        var directional = opinions.Where(opinion => opinion.Agent != RiskAgent).ToList();
-        var score = directional.Sum(opinion => opinion.Stance switch
+        // Score de −1 (vente) à +1 (achat) ; la prudence du risque et des frais réduit l'enthousiasme.
+        double Weight(string agent) =>
+            weights is not null && weights.TryGetValue(agent, out var weight) && double.IsFinite(weight)
+                ? Math.Clamp(weight, 0.1, 3)
+                : 1;
+        var directional = opinions.Where(opinion => DirectionalAgents.Contains(opinion.Agent)).ToList();
+        var totalWeight = directional.Sum(opinion => Weight(opinion.Agent));
+        var score = directional.Sum(opinion => Weight(opinion.Agent) * (opinion.Stance switch
         {
             AgentStance.Buy => opinion.Strength,
             AgentStance.Sell => -opinion.Strength,
             _ => 0
-        }) / Math.Max(1, directional.Count);
+        })) / Math.Max(1e-9, totalWeight);
         var risk = opinions.First(opinion => opinion.Agent == RiskAgent);
         if (risk.Stance == AgentStance.Caution) score *= 1 - 0.5 * risk.Strength;
+        var fees = opinions.First(opinion => opinion.Agent == FeeAgent);
+        if (fees.Stance == AgentStance.Caution) score *= 1 - 0.6 * fees.Strength;
         score = Math.Clamp(score, -1, 1);
         var stance = score >= 0.25 ? AgentStance.Buy : score <= -0.25 ? AgentStance.Sell : AgentStance.Neutral;
         var buyers = directional.Count(opinion => opinion.Stance == AgentStance.Buy);
@@ -83,7 +109,85 @@ public static class AgentCouncil
             _ => $"Pas d'avis net ({buyers} achat, {sellers} vente) : mieux vaut attendre."
         };
         if (risk.Stance == AgentStance.Caution) summary += " " + risk.Reason;
+        if (fees.Stance == AgentStance.Caution) summary += " " + fees.Reason;
         return new AgentVerdict(opinions, stance, score, summary);
+    }
+
+    /// <summary>RSI 14 : rebond depuis la survente = achat, surchauffe = vente modérée.</summary>
+    internal static AgentOpinion Oscillator(AgentContext context)
+    {
+        var prices = context.RecentPrices.Where(price => double.IsFinite(price) && price > 0).ToList();
+        if (prices.Count < 20)
+            return new AgentOpinion(OscillatorAgent, AgentStance.Neutral, 0, "Pas encore assez de cours pour le RSI.");
+        var rsi = RelativeStrength(prices, 14);
+        var turningUp = prices[^1] > prices[^2];
+        var turningDown = prices[^1] < prices[^2];
+        if (rsi <= 30 && turningUp)
+            return new AgentOpinion(OscillatorAgent, AgentStance.Buy, Math.Clamp((35 - rsi) / 20, 0.3, 1),
+                $"RSI {rsi:0} : survente et premier rebond.");
+        if (rsi >= 75 && turningDown)
+            return new AgentOpinion(OscillatorAgent, AgentStance.Sell, Math.Clamp((rsi - 70) / 20, 0.3, 0.8),
+                $"RSI {rsi:0} : surchauffe qui commence à se retourner.");
+        if (rsi >= 80)
+            return new AgentOpinion(OscillatorAgent, AgentStance.Neutral, 0, $"RSI {rsi:0} : surchauffe, éviter d'acheter au plus haut.");
+        return new AgentOpinion(OscillatorAgent, AgentStance.Neutral, 0, $"RSI {rsi:0} : zone normale.");
+    }
+
+    /// <summary>Vue d'ensemble : part des marchés en hausse sur 24 h (la marée qui porte tous les bateaux).</summary>
+    internal static AgentOpinion Market(AgentContext context)
+    {
+        if (context.MarketBreadth is not { } breadth || !double.IsFinite(breadth))
+            return new AgentOpinion(MarketAgent, AgentStance.Neutral, 0, "Vue d'ensemble des marchés pas encore disponible.");
+        if (breadth >= 0.65)
+            return new AgentOpinion(MarketAgent, AgentStance.Buy, Math.Clamp((breadth - 0.5) / 0.4, 0.2, 1),
+                $"{breadth:P0} des marchés montent : climat favorable.");
+        if (breadth <= 0.35)
+            return new AgentOpinion(MarketAgent, AgentStance.Sell, Math.Clamp((0.5 - breadth) / 0.4, 0.2, 1),
+                $"Seulement {breadth:P0} des marchés montent : climat défavorable.");
+        return new AgentOpinion(MarketAgent, AgentStance.Neutral, 0, $"{breadth:P0} des marchés montent : climat partagé.");
+    }
+
+    /// <summary>
+    /// Gardien des frais : un trade n'a de sens que si le mouvement attendu dépasse nettement
+    /// l'aller-retour (frais + glissement). Sinon il freine le conseil.
+    /// </summary>
+    internal static AgentOpinion Fees(AgentContext context)
+    {
+        var cost = double.IsFinite(context.RoundTripCost) && context.RoundTripCost > 0 ? context.RoundTripCost : 0.013;
+        double expected;
+        string basis;
+        if (context.Analysis is { IsValid: true } analysis && analysis.ExpectedMoveFraction > 0)
+        {
+            expected = analysis.ExpectedMoveFraction;
+            basis = "mouvement estimé par l'analyse";
+        }
+        else
+        {
+            var prices = context.RecentPrices.Where(price => double.IsFinite(price) && price > 0).TakeLast(60).ToList();
+            if (prices.Count < 10)
+                return new AgentOpinion(FeeAgent, AgentStance.Neutral, 0, $"Aller-retour estimé à {cost:P2} ; pas encore assez de cours.");
+            expected = prices.Max() / prices.Min() - 1;
+            basis = "amplitude récente";
+        }
+        var ratio = expected / cost;
+        if (ratio >= 2)
+            return new AgentOpinion(FeeAgent, AgentStance.Neutral, 0,
+                $"Frais couverts : {basis} {expected:P2} pour {cost:P2} d'aller-retour.");
+        return new AgentOpinion(FeeAgent, AgentStance.Caution, Math.Clamp(1 - ratio / 2, 0.2, 1),
+            $"Frais : {basis} {expected:P2} pour {cost:P2} d'aller-retour, le gain risque d'être mangé par les frais.");
+    }
+
+    private static double RelativeStrength(IReadOnlyList<double> prices, int period)
+    {
+        double gain = 0, loss = 0;
+        var start = Math.Max(1, prices.Count - period);
+        for (var index = start; index < prices.Count; index++)
+        {
+            var change = prices[index] - prices[index - 1];
+            if (change > 0) gain += change; else loss -= change;
+        }
+        if (gain + loss <= 0) return 50;
+        return 100 * gain / (gain + loss);
     }
 
     internal static AgentOpinion Trend(AgentContext context)

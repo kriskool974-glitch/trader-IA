@@ -31,7 +31,11 @@ public sealed partial class MainForm
     private static string LeverageStatePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GoldenEye24", "leverage-v1.json");
 
-    private sealed record LeverageFileState(LeveragedBookState Demo, LeveragedBookState Agents, bool AgentTradingEnabled);
+    private sealed record LeverageFileState(LeveragedBookState Demo, LeveragedBookState Agents, bool AgentTradingEnabled,
+        AgentLearningState? Learning = null);
+
+    // Les agents se notent eux-mêmes : chaque avis est vérifié 30 min plus tard et change leur poids.
+    private readonly AgentPerformanceTracker _agentLearning = new();
 
     private void LoadLeverageState()
     {
@@ -43,6 +47,7 @@ public sealed partial class MainForm
             _demoLeverage.TryRestore(state.Demo);
             _agentBook.TryRestore(state.Agents);
             _agentTradingEnabled = state.AgentTradingEnabled;
+            _agentLearning.TryRestore(state.Learning);
         }
         catch (Exception exception)
         {
@@ -55,7 +60,8 @@ public sealed partial class MainForm
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(LeverageStatePath)!);
-            var state = new LeverageFileState(_demoLeverage.Export(), _agentBook.Export(), _agentTradingEnabled);
+            var state = new LeverageFileState(_demoLeverage.Export(), _agentBook.Export(), _agentTradingEnabled,
+                _agentLearning.Export());
             var temporary = LeverageStatePath + ".tmp";
             File.WriteAllText(temporary, JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true }));
             File.Move(temporary, LeverageStatePath, true);
@@ -94,8 +100,54 @@ public sealed partial class MainForm
             _moveMonitor.Events,
             ticker?.Change24hFraction ?? 0,
             _demoLeverage.Positions.FirstOrDefault(position => position.Product.Equals(product, StringComparison.OrdinalIgnoreCase)),
-            _portfolio.Positions.FirstOrDefault(position => position.Product.Equals(product, StringComparison.OrdinalIgnoreCase)));
-        return AgentCouncil.Evaluate(context);
+            _portfolio.Positions.FirstOrDefault(position => position.Product.Equals(product, StringComparison.OrdinalIgnoreCase)),
+            _portfolio.Costs.RoundTripRate,
+            MarketBreadth());
+        var verdict = AgentCouncil.Evaluate(context, _agentLearning.Weights());
+        if (quote is not null && quote.Bid > 0 && quote.Ask > 0)
+            _agentLearning.Record(product, verdict, (quote.Bid + quote.Ask) / 2, DateTimeOffset.UtcNow);
+        return verdict;
+    }
+
+    /// <summary>Part des marchés en euros qui montent sur 24 h (vue d'ensemble pour l'agent marché global).</summary>
+    private double? MarketBreadth()
+    {
+        var usable = _tickers.Where(ticker => double.IsFinite(ticker.Change24hFraction) && ticker.Volume24hEuros > 0).ToList();
+        return usable.Count < 10 ? null : usable.Count(ticker => ticker.Change24hFraction > 0) / (double)usable.Count;
+    }
+
+    /// <summary>Note les avis des agents arrivés à échéance avec les derniers cours connus.</summary>
+    private void ResolveAgentCalls()
+    {
+        var judged = _agentLearning.Resolve(product =>
+        {
+            if (_quotes.TryGetValue(product, out var quote) && quote.Bid > 0 && quote.Ask > 0) return (quote.Bid + quote.Ask) / 2;
+            var ticker = _tickers.FirstOrDefault(item => item.Product.Equals(product, StringComparison.OrdinalIgnoreCase));
+            return ticker is { Price: > 0 } ? ticker.Price : null;
+        }, DateTimeOffset.UtcNow);
+        if (judged > 0) SaveLeverageState();
+    }
+
+    /// <summary>Fiabilité de chaque agent, pour l'onglet Agents IA.</summary>
+    private List<CardListControl.Card> AgentTrackRecordCards()
+    {
+        var cards = new List<CardListControl.Card>
+        {
+            new("🎓", "AGENTS QUI APPRENNENT", _agentLearning.CoachSummary(), Muted,
+                $"{_agentLearning.PendingCount} avis", Gold, "vérifiés 30 min après", "coach")
+        };
+        cards.AddRange(_agentLearning.Records().Select(record => new CardListControl.Card(
+            "🤖",
+            record.Agent,
+            record.Judged == 0
+                ? "Pas encore noté : ses avis seront vérifiés au fil de l'eau."
+                : $"{record.Correct} avis justes sur {record.Judged} ({(double)record.Correct / record.Judged:P0})",
+            Muted,
+            $"poids ×{record.Weight:0.00}",
+            record.Weight > 1.05 ? Positive : record.Weight < 0.95 ? Warning : Foreground,
+            record.Weight > 1.05 ? "écouté davantage" : record.Weight < 0.95 ? "écouté moins" : "poids normal",
+            record)));
+        return cards;
     }
 
     private async Task RefreshDepthIfStaleAsync(string product)
@@ -385,8 +437,12 @@ public sealed partial class MainForm
                     : "Les agents sont à l'arrêt. Clique sur « Laisser les agents trader » pour les voir travailler (argent fictif)."
         };
         var list = new List<CardListControl.Card>();
-        if (_accountTab == "Agents IA") list.AddRange(ScorecardCards(AgentScorecard.Compute(
-            _agentBook.Trades, _agentBook.InitialCash, _agentBook.Equity, DateTimeOffset.Now)));
+        if (_accountTab == "Agents IA")
+        {
+            list.AddRange(ScorecardCards(AgentScorecard.Compute(
+                _agentBook.Trades, _agentBook.InitialCash, _agentBook.Equity, DateTimeOffset.Now)));
+            list.AddRange(AgentTrackRecordCards());
+        }
         foreach (var position in book.Positions)
         {
             var color = position.UnrealizedProfitLoss >= 0 ? Positive : Negative;

@@ -85,6 +85,7 @@ public sealed partial class MainForm
             HandleMarketMoves(moves);
             RefreshMarketList();
             RefreshMonitorGrids();
+            ResolveAgentCalls();
             await RunAgentTradersAsync();
         }
         catch (OperationCanceledException)
