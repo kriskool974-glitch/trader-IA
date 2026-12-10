@@ -568,7 +568,7 @@ public sealed partial class MainForm
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1, BackColor = Background };
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 228));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 248));
 
         var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, BackColor = Background };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 220));
@@ -677,12 +677,13 @@ public sealed partial class MainForm
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170));
-        bar.RowStyles.Add(new RowStyle(SizeType.Absolute, 140));
+        bar.RowStyles.Add(new RowStyle(SizeType.Absolute, 160));
         bar.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         var settings = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 4, BackColor = PanelColor };
         settings.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
         settings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        for (var row = 0; row < 4; row++) settings.RowStyles.Add(new RowStyle(SizeType.Percent, 25));
         _quickAmount = QuickNumeric(2, 1, 1_000_000, Math.Max(_riskSettings.MinimumOrderAmount, (double)_recommendedOrderAmount.Value));
         _quickTarget = QuickNumeric(2, 0.1, 100, _riskSettings.TakeProfitFraction * 100);
         _quickStop = QuickNumeric(2, 0.1, 50, _riskSettings.StopLossFraction * 100);

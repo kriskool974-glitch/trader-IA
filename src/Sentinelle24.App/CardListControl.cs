@@ -91,15 +91,28 @@ public sealed class CardListControl : Control
             using (var accent = new SolidBrush(card.SubtitleColor))
                 g.FillRectangle(accent, rect.Left, rect.Top, 4, rect.Height);
 
-            TextRenderer.DrawText(g, card.Time, _timeFont, new Rectangle(16, top + 2, 80, RowHeight - 4), MutedColor,
-                TextFormatFlags.VerticalCenter);
-            TextRenderer.DrawText(g, card.Title, _titleFont, new Point(104, top + 10), TextColor);
-            TextRenderer.DrawText(g, card.Subtitle, _subtitleFont, new Point(105, top + 38), card.SubtitleColor);
-            var valueBox = new Rectangle(rect.Right - 260, top + 6, 244, 34);
+            // Mise en page adaptative : sur une colonne étroite (Mode rapide), rien ne se chevauche.
+            var narrow = rect.Width < 700;
+            var timeWidth = narrow ? 30 : 80;
+            var textLeft = narrow ? 52 : 104;
+            TextRenderer.DrawText(g, card.Time, _timeFont, new Rectangle(16, top + 2, timeWidth, RowHeight - 4), MutedColor,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            var valueWidth = Math.Min(244, TextRenderer.MeasureText(g, card.Value, _valueFont).Width + 8);
+            var valueBox = new Rectangle(rect.Right - valueWidth - 12, top + 6, valueWidth, 34);
             TextRenderer.DrawText(g, card.Value, _valueFont, valueBox, card.ValueColor,
-                TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
-            TextRenderer.DrawText(g, card.Caption, _captionFont, new Rectangle(rect.Right - 360, top + 42, 344, 18),
-                MutedColor, TextFormatFlags.Right);
+                TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            var ellipsis = TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+            TextRenderer.DrawText(g, card.Title, _titleFont,
+                new Rectangle(textLeft, top + 8, Math.Max(20, valueBox.Left - textLeft - 8), 28), TextColor, ellipsis);
+            var captionWidth = narrow || string.IsNullOrEmpty(card.Caption)
+                ? 0
+                : Math.Min(344, TextRenderer.MeasureText(g, card.Caption, _captionFont).Width + 8);
+            TextRenderer.DrawText(g, card.Subtitle, _subtitleFont,
+                new Rectangle(textLeft + 1, top + 38, Math.Max(20, rect.Right - 16 - captionWidth - textLeft), 22),
+                card.SubtitleColor, ellipsis);
+            if (captionWidth > 0)
+                TextRenderer.DrawText(g, card.Caption, _captionFont, new Rectangle(rect.Right - captionWidth - 16, top + 42, captionWidth, 18),
+                    MutedColor, TextFormatFlags.Right);
         }
     }
 

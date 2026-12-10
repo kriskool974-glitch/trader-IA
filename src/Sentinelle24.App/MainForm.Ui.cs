@@ -62,7 +62,7 @@ public sealed partial class MainForm
         "Réglages d’analyse et protections de l’application",
         "Mode d’emploi rapide et rappels de sécurité",
         "L’essentiel en un coup d’œil : votre argent fictif, le pilote automatique et la meilleure opportunité",
-        "Tous les marchés Coinbase en euros : Vendre / Acheter en un clic, stop loss et take profit",
+        "Crypto, actions, ETF et matières premières en euros : acheter / vendre en un clic, stop loss, take profit",
         "Graphique en direct 1 s à 5 min, achat et vente immédiats avec take profit et stop loss",
         "Chutes et hausses rapides détectées, rebonds, et vos ordres limités en attente",
         "Compte réel (verrouillé), compte démo et compte des agents IA : levier, positions, copie des agents"
@@ -534,8 +534,11 @@ public sealed partial class MainForm
             : "🤖 Agents IA : ils donnent leur avis sur chaque marché (Marchés, Mode rapide, ticket) ; trading des agents à l’arrêt.";
         _simpleHomeStatus.Text =
             pilot + "\n\n" + prices + "\n" + opportunity + "\n" + agents + "\n\n" +
-            $"Frais Coinbase estimés : {costs.TakerFeeRate:P2} par achat ou vente, " +
-            $"soit environ {costs.RoundTripRate:P1} pour un aller-retour (glissement compris).";
+            (_feeAwareEnabled.Checked
+                ? $"Frais Coinbase estimés (mode frais réduits) : achat en ordre limite {costs.MakerRate:P2}, vente {costs.TakerFeeRate:P2}, " +
+                  $"soit environ {costs.MakerEntryRoundTripRate:P2} pour un aller-retour (glissement compris)."
+                : $"Frais Coinbase estimés : {costs.TakerFeeRate:P2} par achat ou vente, " +
+                  $"soit environ {costs.RoundTripRate:P1} pour un aller-retour (glissement compris).");
         _simpleHomeStatus.ForeColor = _emergencyActive ? Negative : Foreground;
     }
 

@@ -197,7 +197,7 @@ public sealed class MarketListControl : Control
     internal static string FormatPrice(double price)
     {
         if (!double.IsFinite(price) || price <= 0) return "—";
-        var format = price >= 1000 ? "N2" : price >= 1 ? "N4" : price >= 0.01 ? "N5" : "N8";
+        var format = price >= 100 ? "N2" : price >= 1 ? "N4" : price >= 0.01 ? "N5" : "N8";
         return price.ToString(format, CultureInfo.CurrentCulture);
     }
 

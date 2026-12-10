@@ -193,7 +193,7 @@ public sealed partial class MainForm
 
     private static string FormatProfitLoss(double value)
     {
-        var decimals = Math.Abs(value) < 1 ? "N4" : "N2";
+        var decimals = value != 0 && Math.Abs(value) < 0.01 ? "N4" : "N2";
         var prefix = value > 0 ? "+" : "";
         return prefix + value.ToString(decimals, CultureInfo.CurrentCulture) + " €";
     }

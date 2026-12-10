@@ -296,7 +296,7 @@ public sealed partial class MainForm
 
     private static string FormatPrice(double price) => price switch
     {
-        >= 1000 => price.ToString("N2", CultureInfo.CurrentCulture),
+        >= 100 => price.ToString("N2", CultureInfo.CurrentCulture),
         >= 1 => price.ToString("N4", CultureInfo.CurrentCulture),
         >= 0.01 => price.ToString("N6", CultureInfo.CurrentCulture),
         _ => price.ToString("G8", CultureInfo.CurrentCulture)
