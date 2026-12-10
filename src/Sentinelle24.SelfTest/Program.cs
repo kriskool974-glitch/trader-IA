@@ -1719,6 +1719,32 @@ try
         Check(accountTabsOk && liveGateField?.GetValue(form) is LiveExecutionGate liveGate &&
               !liveGate.RealTradingUnlocked && liveGate.EffectiveMode == LiveTradingMode.Paper,
             "Comptes : bulletin des agents et compte réel verrouillé affichés, barrière en argent fictif");
+        // Captures hors écran (aucune fenêtre affichée, aucun vol du clavier) : GE24_CAPTURE_DIR=dossier
+        var captureDir = Environment.GetEnvironmentVariable("GE24_CAPTURE_DIR");
+        if (!string.IsNullOrWhiteSpace(captureDir))
+        {
+            Directory.CreateDirectory(captureDir);
+            void Capture(string name, int page, Action? prepare = null)
+            {
+                prepare?.Invoke();
+                showPage.Invoke(form, new object[] { page });
+                Application.DoEvents();
+                using var shot = new System.Drawing.Bitmap(form.ClientSize.Width, form.ClientSize.Height);
+                form.DrawToBitmap(shot, new System.Drawing.Rectangle(System.Drawing.Point.Empty, form.ClientSize));
+                shot.Save(Path.Combine(captureDir, name + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+            }
+            Capture("1_accueil", 13);
+            Capture("2_marches_crypto", 14, () => assetFilterField?.SetValue(form, AssetClass.Crypto));
+            Capture("3_marches_actions", 14, () => assetFilterField?.SetValue(form, AssetClass.Action));
+            Capture("4_marches_matieres", 14, () => assetFilterField?.SetValue(form, AssetClass.MatierePremiere));
+            Capture("5_mode_rapide", 15);
+            Capture("6_moniteur_ia", 16);
+            Capture("7_comptes_agents", 17, () => accountTabField?.SetValue(form, "Agents IA"));
+            Capture("8_comptes_reel", 17, () => accountTabField?.SetValue(form, "Réel"));
+            assetFilterField?.SetValue(form, AssetClass.Crypto);
+            accountTabField?.SetValue(form, "Démo");
+            Check(Directory.GetFiles(captureDir, "*.png").Length >= 8, "Captures d'écran hors écran générées");
+        }
         Check(
             typeof(MainForm).GetField("_simpleHomeStatus", BindingFlags.Instance | BindingFlags.NonPublic)
                 ?.GetValue(form) is Label simpleStatus &&
