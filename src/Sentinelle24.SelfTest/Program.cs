@@ -787,6 +787,35 @@ using (var coinbaseConsensus = JsonDocument.Parse(
         new ProtectionInput(true, ProtectionUnit.Price, 51_000), ProtectionInput.Off, ticketSettings, 1_000);
     Check(!wrongStop.IsValid, "Ticket à levier : stop loss du mauvais côté refusé");
 }
+// --- Multi-actifs : actions, ETF, matières premières (Yahoo Finance, en euros) ---
+{
+    var chartNow = new DateTimeOffset(2026, 12, 10, 15, 0, 0, TimeSpan.Zero);
+    var chartJson = JsonDocument.Parse(
+        "{\"chart\":{\"result\":[{\"meta\":{\"currency\":\"USD\",\"symbol\":\"AAPL\",\"regularMarketPrice\":220.5," +
+        "\"chartPreviousClose\":218.0,\"regularMarketTime\":" + chartNow.AddMinutes(-1).ToUnixTimeSeconds() + "," +
+        "\"currentTradingPeriod\":{\"regular\":{\"start\":" + chartNow.AddHours(-1).ToUnixTimeSeconds() +
+        ",\"end\":" + chartNow.AddHours(5).ToUnixTimeSeconds() + "}}}," +
+        "\"indicators\":{\"quote\":[{\"close\":[219.0,null,220.0,220.5]}]}}],\"error\":null}}");
+    var chartData = YahooChartClient.ParseChart(chartJson.RootElement);
+    TraditionalMarkets.TryGet("AAPL-EUR", out var apple);
+    var openSnapshot = chartData is null ? null : YahooChartClient.ToSnapshot(apple, chartData, 1.10, chartNow);
+    var openQuote = openSnapshot?.ToQuote();
+    Check(chartData is { Price: 220.5, Currency: "USD" } && chartData.Closes.Count == 3 &&
+          openSnapshot is { IsOpen: true } && Math.Abs(openSnapshot.PriceEuros - 220.5 / 1.10) < 1e-9 &&
+          Math.Abs(openSnapshot.Change24h - (220.5 / 218.0 - 1)) < 1e-9 &&
+          openQuote is not null && openQuote.IsFresh(chartNow, TimeSpan.FromSeconds(20)) && openQuote.Ask > openQuote.Bid,
+        "Multi-actifs : cours Yahoo lu, converti en euros, cotation fraîche quand le marché est ouvert");
+    var closedSnapshot = YahooChartClient.ToSnapshot(apple, chartData! with { LastTradeUtc = chartNow.AddHours(-16) }, 1.10, chartNow);
+    Check(closedSnapshot is { IsOpen: false } && !closedSnapshot.ToQuote().IsFresh(chartNow, TimeSpan.FromSeconds(20)),
+        "Multi-actifs : marché fermé = cotation périmée, donc aucun ordre fictif possible");
+    Check(TraditionalMarkets.Catalog.Select(asset => asset.Product).Distinct(StringComparer.OrdinalIgnoreCase).Count() == TraditionalMarkets.Catalog.Count &&
+          TraditionalMarkets.Catalog.Any(asset => asset.Class == AssetClass.Action) &&
+          TraditionalMarkets.Catalog.Any(asset => asset.Class == AssetClass.Etf) &&
+          TraditionalMarkets.Catalog.Any(asset => asset.Class == AssetClass.MatierePremiere) &&
+          !TraditionalMarkets.IsTraditional("BTC-EUR") && TraditionalMarkets.IsTraditional("OR-EUR") &&
+          double.IsNaN(TraditionalMarkets.ToEuros(10, "JPY", 1.1)) && TraditionalMarkets.ToEuros(10, "EUR", 1.1) == 10,
+        "Multi-actifs : catalogue actions / ETF / matières premières sans doublon, devises non gérées refusées");
+}
 // --- Étape 4 : barrière réelle Coinbase (verrouillée), signature JWT, bulletin des agents ---
 {
     var gateNow = new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero);
@@ -1623,6 +1652,15 @@ try
                 !status.Text.Contains("n’a pas pu être ouverte", StringComparison.OrdinalIgnoreCase),
                 $"Page {pageIndex + 1}/18 construite sans erreur");
         }
+        var assetFilterField = typeof(MainForm).GetField("_assetClassFilter", BindingFlags.Instance | BindingFlags.NonPublic);
+        var assetPagesOk = assetFilterField is not null;
+        foreach (var assetClass in new[] { AssetClass.Action, AssetClass.Etf, AssetClass.MatierePremiere, AssetClass.Crypto })
+        {
+            assetFilterField?.SetValue(form, assetClass);
+            showPage.Invoke(form, new object[] { 14 });
+            assetPagesOk &= !status.Text.Contains("n’a pas pu être ouverte", StringComparison.OrdinalIgnoreCase);
+        }
+        Check(assetPagesOk, "Marchés : onglets Crypto, Actions, ETF et Matières premières s'ouvrent sans erreur");
         var accountTabField = typeof(MainForm).GetField("_accountTab", BindingFlags.Instance | BindingFlags.NonPublic);
         var liveGateField = typeof(MainForm).GetField("_liveGate", BindingFlags.Instance | BindingFlags.NonPublic);
         var accountTabsOk = accountTabField is not null;

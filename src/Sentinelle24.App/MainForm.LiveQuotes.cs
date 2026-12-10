@@ -20,7 +20,7 @@ public sealed partial class MainForm
 
         try
         {
-            var quotes = await _marketDataHub.GetLiveQuotesAsync(LiveFocusProducts(), _lifetimeCts.Token);
+            var quotes = MergeAssetQuotes(await _marketDataHub.GetLiveQuotesAsync(LiveFocusProducts(), _lifetimeCts.Token));
             if (quotes.Count == 0)
                 throw new InvalidDataException("Aucune cotation exploitable n'a été reçue.");
 
@@ -143,6 +143,7 @@ public sealed partial class MainForm
             .Concat(_pendingFocusProduct is null ? Array.Empty<string>() : new[] { _pendingFocusProduct })
             .Concat(TradingFocusProducts())
             .Concat(_quickDecisions.Select(result => result.Product))
+            .Where(product => !IsTraditional(product))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 

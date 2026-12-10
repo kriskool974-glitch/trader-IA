@@ -21,7 +21,8 @@ public sealed class MarketListControl : Control
         bool Held,
         bool Favorite,
         string AgentHint = "",
-        Color AgentColor = default);
+        Color AgentColor = default,
+        string Detail = "");
 
     private const int RowHeight = 64;
     private static readonly Color Back = Color.FromArgb(3, 14, 25);
@@ -117,7 +118,9 @@ public sealed class MarketListControl : Control
             var changeColor = row.Change24h >= 0 ? Up : Down;
             var change = row.Change24h.ToString("+0.00 %;-0.00 %;0.00 %", CultureInfo.CurrentCulture);
             TextRenderer.DrawText(g,
-                $"{change}   •   vol. 24 h {FormatVolume(row.Volume24h)}",
+                string.IsNullOrEmpty(row.Detail)
+                    ? $"{change}   •   vol. 24 h {FormatVolume(row.Volume24h)}"
+                    : $"{change}   •   {row.Detail}",
                 _smallFont, new Point(41, index * RowHeight + 36), changeColor);
 
             if (!string.IsNullOrEmpty(row.AgentHint))

@@ -52,6 +52,7 @@ public sealed partial class MainForm
     {
         _fastTimer.Tick += async (_, _) => await FastTickAsync();
         _quoteTimer.Tick += async (_, _) => await RefreshTickersAsync(false);
+        _quoteTimer.Tick += async (_, _) => await RefreshAssetsAsync(false);
         LoadLeverageState();
     }
 
@@ -60,6 +61,7 @@ public sealed partial class MainForm
         SaveLeverageState();
         _fastTimer.Dispose();
         _tradingClient.Dispose();
+        DisposeAssets();
     }
 
     // ---------------------------------------------------------------- données
@@ -174,6 +176,7 @@ public sealed partial class MainForm
 
     private async Task<MarketQuote?> FetchTradingQuoteAsync(string product, CancellationToken token)
     {
+        if (IsTraditional(product)) return await FetchAssetQuoteAsync(product, token);
         try
         {
             var quotes = await _tradingClient.GetBookQuotesAsync(new[] { product }, token);
@@ -192,6 +195,7 @@ public sealed partial class MainForm
 
     private async Task<OrderBookDepth?> FetchDepthAsync(string product, CancellationToken token)
     {
+        if (IsTraditional(product)) return null;
         try
         {
             return await _tradingClient.GetBookDepthAsync(product, 250, token);
@@ -233,7 +237,17 @@ public sealed partial class MainForm
     {
         if (!ManualTradingAllowed()) return;
         var quote = await FetchTradingQuoteAsync(product, _lifetimeCts.Token);
-        var ticker = _tickers.FirstOrDefault(item => item.Product.Equals(product, StringComparison.OrdinalIgnoreCase));
+        var traditional = TraditionalMarkets.TryGet(product, out var tradAsset);
+        var ticker = traditional
+            ? AssetTickers(tradAsset.Class).FirstOrDefault(item => item.Product.Equals(product, StringComparison.OrdinalIgnoreCase))
+            : _tickers.FirstOrDefault(item => item.Product.Equals(product, StringComparison.OrdinalIgnoreCase));
+        if (traditional && (quote is null || !quote.IsFresh(DateTimeOffset.UtcNow, MaximumQuoteAge)))
+        {
+            MessageBox.Show(
+                $"{tradAsset.Name} : {AssetMarketState(product)}. Les ordres fictifs ne passent que pendant l'ouverture du marché.",
+                "GoldenEye24", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
         using var ticket = new TradeTicketForm(
             product,
             quote,
@@ -247,7 +261,7 @@ public sealed partial class MainForm
             _riskSettings.TrailingStopFraction,
             token => FetchTradingQuoteAsync(product, token),
             token => FetchDepthAsync(product, token),
-            _demoLeverage.Settings,
+            traditional ? _demoLeverage.Settings with { MaximumLeverage = 1 } : _demoLeverage.Settings,
             _demoLeverage.Cash,
             depth => EvaluateAgents(product, depth),
             side);
@@ -400,6 +414,21 @@ public sealed partial class MainForm
         top.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
         top.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
         var filters = new FlowLayoutPanel { Dock = DockStyle.Fill, BackColor = Background, WrapContents = false, Padding = new Padding(0, 6, 0, 0) };
+        foreach (var assetClass in new[] { AssetClass.Crypto, AssetClass.Action, AssetClass.Etf, AssetClass.MatierePremiere })
+        {
+            var classButton = CreateButton(TraditionalMarkets.ClassLabel(assetClass).ToUpperInvariant(), assetClass == _assetClassFilter);
+            classButton.Height = 36;
+            classButton.Margin = new Padding(0, 0, 8, 0);
+            classButton.Click += (_, _) =>
+            {
+                _assetClassFilter = assetClass;
+                if (assetClass != AssetClass.Crypto && _marketFilter == "Favoris") _marketFilter = "Tous";
+                ShowPage(MarketsPageIndex);
+                if (assetClass != AssetClass.Crypto) _ = RefreshAssetsAsync(DateTimeOffset.UtcNow - _lastAssetCatalogRefresh > TimeSpan.FromSeconds(20));
+            };
+            filters.Controls.Add(classButton);
+        }
+        filters.Controls.Add(new Label { Width = 18 });
         foreach (var filter in new[] { "Favoris", "Tous", "Hausses", "Baisses", "Mes positions" })
         {
             var button = CreateButton(filter, filter == _marketFilter);
@@ -472,7 +501,9 @@ public sealed partial class MainForm
         var now = DateTimeOffset.UtcNow;
         var held = _portfolio.Positions.Select(position => position.Product)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        IEnumerable<MarketTicker> source = _tickers;
+        IEnumerable<MarketTicker> source = _assetClassFilter == AssetClass.Crypto
+            ? _tickers
+            : AssetTickers(_assetClassFilter).ToList();
         source = _marketFilter switch
         {
             "Favoris" => source.Where(ticker => _favoriteProducts.Contains(ticker.Product) || held.Contains(ticker.Product)),
@@ -482,7 +513,8 @@ public sealed partial class MainForm
             _ => source
         };
         if (!string.IsNullOrWhiteSpace(_marketSearch))
-            source = source.Where(ticker => ticker.Product.Contains(_marketSearch, StringComparison.OrdinalIgnoreCase));
+            source = source.Where(ticker => ticker.Product.Contains(_marketSearch, StringComparison.OrdinalIgnoreCase) ||
+                                            AssetDisplayName(ticker.Product).Contains(_marketSearch, StringComparison.OrdinalIgnoreCase));
         var rows = source.Take(400).Select(ticker =>
         {
             var live = _quotes.TryGetValue(ticker.Product, out var quote) && quote.IsFresh(now, MaximumQuoteAge)
@@ -500,10 +532,21 @@ public sealed partial class MainForm
                     AgentStance.Sell => "IA : vente",
                     _ => "IA : attendre"
                 },
-                StanceColor(verdict.Stance));
+                StanceColor(verdict.Stance),
+                IsTraditional(ticker.Product) ? $"{AssetDisplayName(ticker.Product)}  •  {AssetMarketState(ticker.Product)}" : "");
         }).ToList();
         _marketList.SetRows(rows);
-        if (_marketStatus is not null && _lastTickerRefresh != default)
+        if (_marketStatus is not null && _assetClassFilter != AssetClass.Crypto)
+        {
+            var open = rows.Count(row => _assetSnapshots.TryGetValue(row.Product, out var snapshot) && snapshot.IsOpen);
+            _marketStatus.Text = _lastAssetCatalogRefresh == default
+                ? $"Chargement des cours {TraditionalMarkets.ClassLabel(_assetClassFilter).ToLowerInvariant()} (Yahoo Finance)…"
+                : $"{rows.Count} marché(s) {TraditionalMarkets.ClassLabel(_assetClassFilter).ToLowerInvariant()} en euros • {open} ouvert(s) • " +
+                  $"mis à jour {_lastAssetCatalogRefresh.ToLocalTime():HH:mm:ss} • cours Yahoo Finance (parfois différés de 15 min) • " +
+                  "ordres fictifs seulement marché ouvert • argent fictif";
+            _marketStatus.ForeColor = Muted;
+        }
+        else if (_marketStatus is not null && _lastTickerRefresh != default)
         {
             _marketStatus.Text =
                 $"{rows.Count} marché(s) Coinbase en euros • mis à jour {_lastTickerRefresh.ToLocalTime():HH:mm:ss} • " +
@@ -749,6 +792,20 @@ public sealed partial class MainForm
         UpdateQuickPosition();
         try
         {
+            if (IsTraditional(_quickProduct))
+            {
+                var product = _quickProduct;
+                await FetchAssetQuoteAsync(product, _lifetimeCts.Token);
+                if (_tickChart.Product == product && _assetSnapshots.TryGetValue(product, out var snapshot))
+                {
+                    var count = snapshot.RecentEuros.Count;
+                    _tickChart.Seed(snapshot.RecentEuros.Select((price, index) =>
+                        (snapshot.LastTradeUtc.AddMinutes(-5 * (count - 1 - index)), price)));
+                }
+                if (_currentPageIndex == QuickTradePageIndex) _fastTimer.Start();
+                await FastTickAsync();
+                return;
+            }
             var candles = await _tradingClient.GetCandlesAsync(_quickProduct, 60, 180, _lifetimeCts.Token);
             if (_tickChart.Product == _quickProduct)
                 _tickChart.Seed(candles.Select(candle =>
