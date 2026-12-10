@@ -1,0 +1,327 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Globalization;
+using Sentinelle24.Core;
+
+var outputDirectory = args.Length > 0
+    ? Path.GetFullPath(args[0])
+    : Path.Combine(Environment.CurrentDirectory, "research-output");
+Directory.CreateDirectory(outputDirectory);
+
+var products = args.Skip(1).Any()
+    ? args.Skip(1).ToArray()
+    : new[] { "BTC-EUR", "ETH-EUR", "SOL-EUR" };
+var settings = new BacktestSettings
+{
+    InitialCapital = 10_000,
+    GranularitySeconds = 3_600,
+    WarmupBars = 100,
+    Costs = TradingCosts.ConservativePaper,
+    Risk = RiskSettings.Conservative
+};
+var runner = new BacktestEngine();
+var results = new List<ProductResearchResult>();
+var candlesByProduct = new Dictionary<string, IReadOnlyList<Candle>>(StringComparer.OrdinalIgnoreCase);
+
+using var client = new BitvavoPublicClient();
+foreach (var product in products)
+{
+    Console.WriteLine($"Téléchargement {product}…");
+    var inputDirectory = Environment.GetEnvironmentVariable("GOLDENEYE24_RESEARCH_INPUT") ??
+                         Environment.GetEnvironmentVariable("S24_RESEARCH_INPUT");
+    var inputPath = inputDirectory is null
+        ? null
+        : Path.Combine(inputDirectory, product + ".json");
+    var candles = inputPath is not null && File.Exists(inputPath)
+        ? ReadBitvavoCandles(await File.ReadAllTextAsync(inputPath))
+        : await client.GetCandlesAsync(product, 3_600, 1_440, CancellationToken.None);
+    if (candles.Count < 900)
+    {
+        Console.WriteLine($"Ignoré : seulement {candles.Count} bougies.");
+        continue;
+    }
+    candlesByProduct[product] = candles;
+
+    var backtest = runner.Run(product, candles, settings);
+    var walkForward = runner.RunWalkForward(product, candles, 3, 600, settings);
+    var buyAndHold = BuyAndHold(candles, settings);
+    results.Add(new ProductResearchResult(
+        product,
+        candles.Count,
+        candles[0].UtcTime,
+        candles[^1].UtcTime,
+        buyAndHold,
+        backtest,
+        walkForward));
+    Console.WriteLine(
+        $"{product}: stratégie {backtest.Metrics.TotalReturn:P2}, " +
+        $"buy & hold {buyAndHold:P2}, trades {backtest.Metrics.TradeCount}, " +
+        $"walk-forward médian {walkForward.MedianValidationReturn:P2}");
+}
+
+var candidates = BuildCandidates(settings);
+var trainingCandidates = new List<TrainingCandidateSummary>();
+foreach (var candidate in candidates)
+{
+    var productMetrics = new List<CandidateProductMetrics>();
+    foreach (var (product, candles) in candlesByProduct)
+    {
+        var split = (int)Math.Floor(candles.Count * 0.60);
+        var run = runner.Run(
+            product,
+            candles,
+            candidate.Settings,
+            candidate.EntryRule,
+            candidate.Settings.WarmupBars,
+            split);
+        productMetrics.Add(new CandidateProductMetrics(product, run.Metrics));
+    }
+    var tradeCount = productMetrics.Sum(item => item.Metrics.TradeCount);
+    var meanReturn = productMetrics.Average(item => item.Metrics.TotalReturn);
+    var meanDrawdown = productMetrics.Average(item => item.Metrics.MaximumDrawdown);
+    var score = tradeCount < 12 ? double.NegativeInfinity : meanReturn - 0.25 * meanDrawdown;
+    trainingCandidates.Add(new TrainingCandidateSummary(
+        candidate.Name,
+        candidate.Description,
+        meanReturn,
+        productMetrics.Min(item => item.Metrics.TotalReturn),
+        meanDrawdown,
+        tradeCount,
+        score,
+        productMetrics));
+}
+
+var selectedSummary = trainingCandidates
+    .OrderByDescending(candidate => candidate.SelectionScore)
+    .First();
+var selectedDefinition = candidates.Single(candidate => candidate.Name == selectedSummary.Name);
+var holdoutProducts = new List<CandidateProductMetrics>();
+foreach (var (product, candles) in candlesByProduct)
+{
+    var split = (int)Math.Floor(candles.Count * 0.60);
+    var run = runner.Run(
+        product,
+        candles,
+        selectedDefinition.Settings,
+        selectedDefinition.EntryRule,
+        split,
+        candles.Count);
+    holdoutProducts.Add(new CandidateProductMetrics(product, run.Metrics));
+}
+var holdoutMean = holdoutProducts.Average(item => item.Metrics.TotalReturn);
+var profitableHoldoutFraction = holdoutProducts.Count(item => item.Metrics.TotalReturn > 0) /
+                                (double)Math.Max(1, holdoutProducts.Count);
+var holdoutTrades = holdoutProducts.Sum(item => item.Metrics.TradeCount);
+var extendedPaperEligible = holdoutMean > 0 &&
+                            profitableHoldoutFraction >= 2d / 3 &&
+                            holdoutTrades >= 30 &&
+                            holdoutProducts.All(item => item.Metrics.MaximumDrawdown < 0.10);
+var selection = new CandidateSelectionReport(
+    "Les variantes sont classées exclusivement sur les 60 % initiaux. Une seule variante est ensuite évaluée sur les 40 % finaux.",
+    trainingCandidates,
+    selectedDefinition.Name,
+    holdoutProducts,
+    holdoutMean,
+    profitableHoldoutFraction,
+    holdoutTrades,
+    extendedPaperEligible,
+    false,
+    extendedPaperEligible
+        ? "Étape suivante autorisée : paper trading prolongé; le réel reste interdit."
+        : "Avantage hors échantillon insuffisant : conserver la simulation et retravailler le signal.");
+Console.WriteLine(
+    $"Variante sélectionnée sur entraînement : {selection.SelectedCandidate}; " +
+    $"validation finale moyenne {selection.HoldoutMeanReturn:P2}, " +
+    $"{selection.HoldoutTradeCount} trades, passage paper prolongé = {selection.EligibleForExtendedPaperTest}.");
+
+var report = new ResearchReport(
+    "GoldenEye24 v1 Research",
+    DateTimeOffset.UtcNow,
+    "API publique Bitvavo, bougies 1 h",
+    "Frais taker 0,25 % par côté et slippage 0,05 % par côté (hypothèses configurables)",
+    "Recherche / simulation uniquement. Aucun ordre réel.",
+    results,
+    selection);
+var options = new JsonSerializerOptions
+{
+    WriteIndented = true,
+    NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals
+};
+var outputPath = Path.Combine(outputDirectory, "goldeneye24-research-results.json");
+await File.WriteAllTextAsync(outputPath, JsonSerializer.Serialize(report, options));
+Console.WriteLine($"Résultats écrits dans {outputPath}");
+
+static IReadOnlyList<Candle> ReadBitvavoCandles(string json)
+{
+    using var document = JsonDocument.Parse(json);
+    var candles = new Dictionary<long, Candle>();
+    foreach (var row in document.RootElement.EnumerateArray())
+    {
+        if (row.GetArrayLength() < 6 ||
+            !AsLong(row[0], out var timestampMs) ||
+            !AsDouble(row[1], out var open) ||
+            !AsDouble(row[2], out var high) ||
+            !AsDouble(row[3], out var low) ||
+            !AsDouble(row[4], out var close) ||
+            !AsDouble(row[5], out var volume)) continue;
+        if (low <= 0 || high < low || open < low || open > high ||
+            close < low || close > high || volume < 0) continue;
+        candles[timestampMs / 1000] =
+            new Candle(timestampMs / 1000, low, high, open, close, volume);
+    }
+    return candles.Values.OrderBy(candle => candle.UnixTime).ToList();
+}
+
+static bool AsDouble(JsonElement value, out double result)
+{
+    if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out result))
+        return double.IsFinite(result);
+    if (value.ValueKind == JsonValueKind.String && double.TryParse(
+            value.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out result))
+        return double.IsFinite(result);
+    result = 0;
+    return false;
+}
+
+static bool AsLong(JsonElement value, out long result)
+{
+    if (value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out result)) return true;
+    if (value.ValueKind == JsonValueKind.String && long.TryParse(
+            value.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out result)) return true;
+    result = 0;
+    return false;
+}
+
+static double BuyAndHold(IReadOnlyList<Candle> candles, BacktestSettings settings)
+{
+    var first = candles[Math.Min(settings.WarmupBars, candles.Count - 2)].Open;
+    var last = candles[^1].Close;
+    var entry = settings.Costs.BuyFill(first);
+    var quantity = settings.InitialCapital / (entry * (1 + settings.Costs.TakerFeeRate));
+    var exit = settings.Costs.SellFill(last);
+    var proceeds = quantity * exit;
+    proceeds -= settings.Costs.Fee(proceeds);
+    return proceeds / settings.InitialCapital - 1;
+}
+
+static IReadOnlyList<CandidateDefinition> BuildCandidates(BacktestSettings baseline)
+{
+    BacktestSettings WithRisk(RiskSettings risk, int confirmations = 2) => baseline with
+    {
+        Risk = risk,
+        SignalExitConfirmations = confirmations
+    };
+    var trendRisk = baseline.Risk with
+    {
+        StopLossFraction = 0.030,
+        TakeProfitFraction = 0.090,
+        TrailingStopFraction = 0.025,
+        MaximumHoldingHours = 168
+    };
+    var balancedRisk = baseline.Risk with
+    {
+        StopLossFraction = 0.025,
+        TakeProfitFraction = 0.075,
+        TrailingStopFraction = 0.020,
+        MaximumHoldingHours = 120
+    };
+    var breakoutRisk = baseline.Risk with
+    {
+        StopLossFraction = 0.030,
+        TakeProfitFraction = 0.120,
+        TrailingStopFraction = 0.030,
+        MaximumHoldingHours = 168
+    };
+    return new[]
+    {
+        new CandidateDefinition(
+            "BASELINE_V11",
+            "Politique RC5 avec coûts et deux confirmations de sortie.",
+            baseline,
+            DecisionPolicy.IsBacktestEligible),
+        new CandidateDefinition(
+            "TREND_QUALITY",
+            "Tendance haussière, qualité forte et momentum non extrême; ratio objectif/stop 3:1.",
+            WithRisk(trendRisk, 3),
+            result => result.IsValid && result.Signal == "HAUSSE" &&
+                      result.Regime == "Haussier" && result.DataQuality >= 0.90 &&
+                      result.DirectionalIndex >= 0.60 && result.Confidence >= 0.14 &&
+                      result.Rsi is >= 48 and <= 73 && result.Change24h is >= -0.02 and <= 0.15 &&
+                      result.QuoteVolume24h >= 500_000 && result.Risk != "Très élevé"),
+        new CandidateDefinition(
+            "TREND_BALANCED",
+            "Filtre de tendance plus souple, stop 2,5 %, objectif 7,5 % et détention cinq jours.",
+            WithRisk(balancedRisk, 2),
+            result => result.IsValid && result.Signal == "HAUSSE" &&
+                      result.Regime == "Haussier" && result.DataQuality >= 0.85 &&
+                      result.DirectionalIndex >= 0.58 && result.Confidence >= 0.10 &&
+                      result.Rsi is >= 45 and <= 72 && result.Change24h is >= -0.03 and <= 0.18 &&
+                      result.QuoteVolume24h >= 500_000 && result.Risk != "Très élevé"),
+        new CandidateDefinition(
+            "TREND_PULLBACK",
+            "Entrée sur reprise modérée en tendance haussière, sans RSI ni hausse 24 h excessifs.",
+            WithRisk(balancedRisk, 3),
+            result => result.IsValid && result.Signal == "HAUSSE" &&
+                      result.Regime == "Haussier" && result.DataQuality >= 0.90 &&
+                      result.DirectionalIndex is >= 0.57 and <= 0.67 &&
+                      result.Rsi is >= 45 and <= 64 && result.Change24h is >= -0.04 and <= 0.10 &&
+                      result.QuoteVolume24h >= 500_000 && result.Risk != "Très élevé"),
+        new CandidateDefinition(
+            "BREAKOUT_STRICT",
+            "Momentum fort et confirmé, objectif quatre fois le stop, fréquence réduite.",
+            WithRisk(breakoutRisk, 3),
+            result => result.IsValid && result.Signal == "HAUSSE" &&
+                      result.Regime == "Haussier" && result.DataQuality >= 0.90 &&
+                      result.DirectionalIndex >= 0.64 && result.Confidence >= 0.18 &&
+                      result.Rsi is >= 55 and <= 74 && result.Change24h is >= 0.01 and <= 0.14 &&
+                      result.QuoteVolume24h >= 1_000_000 && result.Risk != "Très élevé")
+    };
+}
+
+internal sealed record ProductResearchResult(
+    string Product,
+    int CandleCount,
+    DateTimeOffset FirstCandleUtc,
+    DateTimeOffset LastCandleUtc,
+    double BuyAndHoldReturn,
+    BacktestResult Strategy,
+    WalkForwardResult WalkForward);
+
+internal sealed record ResearchReport(
+    string Version,
+    DateTimeOffset GeneratedAtUtc,
+    string DataSource,
+    string CostAssumptions,
+    string SafetyStatus,
+    IReadOnlyList<ProductResearchResult> Products,
+    CandidateSelectionReport CandidateSelection);
+
+internal sealed record CandidateDefinition(
+    string Name,
+    string Description,
+    BacktestSettings Settings,
+    Func<AnalysisResult, bool> EntryRule);
+
+internal sealed record CandidateProductMetrics(string Product, BacktestMetrics Metrics);
+
+internal sealed record TrainingCandidateSummary(
+    string Name,
+    string Description,
+    double MeanReturn,
+    double WorstProductReturn,
+    double MeanMaximumDrawdown,
+    int TradeCount,
+    double SelectionScore,
+    IReadOnlyList<CandidateProductMetrics> Products);
+
+internal sealed record CandidateSelectionReport(
+    string Protocol,
+    IReadOnlyList<TrainingCandidateSummary> TrainingCandidates,
+    string SelectedCandidate,
+    IReadOnlyList<CandidateProductMetrics> HoldoutProducts,
+    double HoldoutMeanReturn,
+    double ProfitableHoldoutFraction,
+    int HoldoutTradeCount,
+    bool EligibleForExtendedPaperTest,
+    bool EligibleForLiveTrading,
+    string Decision);

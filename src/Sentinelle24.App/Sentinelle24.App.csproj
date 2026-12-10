@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <AssemblyName>GoldenEye24</AssemblyName>
+    <RootNamespace>Sentinelle24.App</RootNamespace>
+    <Version>1.0.0-alpha.1</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <InformationalVersion>1.0.0-alpha.1-goldeneye-ensemble</InformationalVersion>
+    <Product>GoldenEye24</Product>
+    <Description>Assistant intelligent d’analyse et de simulation crypto, protégé par le Bouclier Sentinelle. Les ordres réels restent verrouillés.</Description>
+    <Authors>Christophe B.</Authors>
+    <Company>GoldenEye24</Company>
+    <Copyright>Copyright © 2026 Christophe B. Tous droits réservés.</Copyright>
+    <Deterministic>true</Deterministic>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Sentinelle24.Core\Sentinelle24.Core.csproj" />
+  </ItemGroup>
+</Project>

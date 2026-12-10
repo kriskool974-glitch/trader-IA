@@ -1,0 +1,494 @@
+using System.Globalization;
+using System.Text.Json;
+using Sentinelle24.Core;
+
+namespace Sentinelle24.App;
+
+/// <summary>
+/// Levier fictif (achat / vente à découvert), comptes Réel / Démo / Agents IA,
+/// agents IA sur chaque écran et copie des positions des agents. Argent fictif uniquement.
+/// </summary>
+public sealed partial class MainForm
+{
+    private const int AccountsPageIndex = 17;
+    private const int MaximumPriceHistory = 240;
+    private static readonly TimeSpan DepthCacheAge = TimeSpan.FromSeconds(60);
+
+    private readonly LeveragedPaperBook _demoLeverage = new("Démo", 10_000);
+    private readonly LeveragedPaperBook _agentBook = new("Agents IA", 10_000);
+    private readonly AgentTraderSettings _agentTraderSettings = new();
+    // Barrière vers le vrai compte Coinbase : verrouillée, mode fictif (décision : fictif d'abord, réel plus tard).
+    private readonly LiveExecutionGate _liveGate = new();
+    private readonly Dictionary<string, DateTimeOffset> _agentLastTrade = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, List<double>> _priceHistory = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (OrderBookDepth Depth, DateTimeOffset At)> _depthCache = new(StringComparer.OrdinalIgnoreCase);
+    private bool _agentTradingEnabled;
+    private bool _agentCycleRunning;
+    private string _accountTab = "Démo";
+    private CardListControl? _quickAgentCards;
+    private Label? _quickAgentSummary;
+
+    private static string LeverageStatePath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GoldenEye24", "leverage-v1.json");
+
+    private sealed record LeverageFileState(LeveragedBookState Demo, LeveragedBookState Agents, bool AgentTradingEnabled);
+
+    private void LoadLeverageState()
+    {
+        try
+        {
+            if (!File.Exists(LeverageStatePath)) return;
+            var state = JsonSerializer.Deserialize<LeverageFileState>(File.ReadAllText(LeverageStatePath));
+            if (state is null) return;
+            _demoLeverage.TryRestore(state.Demo);
+            _agentBook.TryRestore(state.Agents);
+            _agentTradingEnabled = state.AgentTradingEnabled;
+        }
+        catch (Exception exception)
+        {
+            AppLog.Write(exception, "Lecture des comptes à levier");
+        }
+    }
+
+    private void SaveLeverageState()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(LeverageStatePath)!);
+            var state = new LeverageFileState(_demoLeverage.Export(), _agentBook.Export(), _agentTradingEnabled);
+            var temporary = LeverageStatePath + ".tmp";
+            File.WriteAllText(temporary, JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(temporary, LeverageStatePath, true);
+        }
+        catch (Exception exception)
+        {
+            AppLog.Write(exception, "Sauvegarde des comptes à levier");
+        }
+    }
+
+    // ---------------------------------------------------------------- données des agents
+
+    private void RecordPrice(string product, double price)
+    {
+        if (!double.IsFinite(price) || price <= 0) return;
+        if (!_priceHistory.TryGetValue(product, out var history))
+            _priceHistory[product] = history = new List<double>();
+        history.Add(price);
+        if (history.Count > MaximumPriceHistory) history.RemoveRange(0, history.Count - MaximumPriceHistory);
+    }
+
+    private AgentVerdict EvaluateAgents(string product, OrderBookDepth? depth = null)
+    {
+        if (depth is not null) _depthCache[product] = (depth, DateTimeOffset.UtcNow);
+        var cachedDepth = _depthCache.TryGetValue(product, out var cached) &&
+                          DateTimeOffset.UtcNow - cached.At < DepthCacheAge * 3
+            ? cached.Depth
+            : null;
+        var ticker = _tickers.FirstOrDefault(item => item.Product.Equals(product, StringComparison.OrdinalIgnoreCase));
+        var context = new AgentContext(
+            product,
+            _priceHistory.TryGetValue(product, out var history) ? history.ToList() : Array.Empty<double>(),
+            cachedDepth is null ? null : BookSentiment.FromDepth(cachedDepth),
+            _quotes.TryGetValue(product, out var quote) ? quote : null,
+            _latest.FirstOrDefault(result => result.Product.Equals(product, StringComparison.OrdinalIgnoreCase)),
+            _moveMonitor.Events,
+            ticker?.Change24hFraction ?? 0,
+            _demoLeverage.Positions.FirstOrDefault(position => position.Product.Equals(product, StringComparison.OrdinalIgnoreCase)),
+            _portfolio.Positions.FirstOrDefault(position => position.Product.Equals(product, StringComparison.OrdinalIgnoreCase)));
+        return AgentCouncil.Evaluate(context);
+    }
+
+    private async Task RefreshDepthIfStaleAsync(string product)
+    {
+        if (_depthCache.TryGetValue(product, out var cached) && DateTimeOffset.UtcNow - cached.At < DepthCacheAge) return;
+        var depth = await FetchDepthAsync(product, _lifetimeCts.Token);
+        if (depth is not null) _depthCache[product] = (depth, DateTimeOffset.UtcNow);
+    }
+
+    private IEnumerable<string> LeverageFocusProducts() =>
+        _demoLeverage.Positions.Select(position => position.Product)
+            .Concat(_agentBook.Positions.Select(position => position.Product))
+            .Concat(_agentTradingEnabled ? AgentWatchList().Take(8) : Array.Empty<string>());
+
+    private IEnumerable<string> AgentWatchList() =>
+        _favoriteProducts
+            .Concat(_tickers.OrderByDescending(ticker => ticker.Volume24hEuros).Take(6).Select(ticker => ticker.Product))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Marque les comptes à levier sur les derniers cours ; stops, objectifs et liquidations.</summary>
+    private void MarkLeverageBooks(IReadOnlyDictionary<string, MarketQuote> quotes)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var fresh = quotes.Where(pair => pair.Value.IsFresh(now, MaximumQuoteAge))
+            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+        var closed = _demoLeverage.Mark(fresh, now).Select(trade => (Book: "Démo", Trade: trade))
+            .Concat(_agentBook.Mark(fresh, now).Select(trade => (Book: "Agents IA", Trade: trade)))
+            .ToList();
+        foreach (var (book, trade) in closed)
+        {
+            var reason = trade.Reason switch
+            {
+                LeveragedExitReason.Liquidation => "LIQUIDATION",
+                LeveragedExitReason.StopLoss => "stop loss",
+                LeveragedExitReason.TakeProfit => "take profit",
+                _ => "fermeture"
+            };
+            var message =
+                $"Compte {book} : {SideLabel(trade.Side)} x{trade.Leverage:0} {trade.Product} fermée ({reason}), " +
+                $"résultat {FormatProfitLoss(trade.NetProfitLoss)} (fictif).";
+            AppendJournal(message);
+            if (book == "Démo")
+                ShowImmediateNotification(message,
+                    trade.Reason == LeveragedExitReason.Liquidation ? AutomationSeverity.Critical : AutomationSeverity.Information);
+        }
+        if (closed.Count > 0) SaveLeverageState();
+        if (_currentPageIndex == AccountsPageIndex && closed.Count > 0) ShowPage(AccountsPageIndex);
+    }
+
+    private async Task RunAgentTradersAsync()
+    {
+        if (!_agentTradingEnabled || _agentCycleRunning || _emergencyActive || _paused) return;
+        _agentCycleRunning = true;
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            foreach (var product in AgentWatchList().Take(8).ToList())
+            {
+                await RefreshDepthIfStaleAsync(product);
+                if (!_quotes.TryGetValue(product, out var quote) || !quote.IsFresh(now, MaximumQuoteAge)) continue;
+                var verdict = EvaluateAgents(product);
+                var intent = AgentTrader.Decide(verdict, product, _agentBook, _agentTraderSettings, now,
+                    _agentLastTrade.TryGetValue(product, out var last) ? last : null);
+                if (intent is null) continue;
+                if (intent.Close)
+                {
+                    var trade = _agentBook.Close(intent.PositionId, quote.Bid, quote.Ask, LeveragedExitReason.AgentDecision, now);
+                    if (trade is not null)
+                        AppendJournal($"Agents IA : fermeture {SideLabel(trade.Side)} {product} ({intent.Reason}), résultat {FormatProfitLoss(trade.NetProfitLoss)} (fictif).");
+                }
+                else
+                {
+                    var entry = intent.Side == TradeSide.Long ? quote.Ask : quote.Bid;
+                    var direction = intent.Side == TradeSide.Long ? 1 : -1;
+                    var stop = entry * (1 - direction * _agentTraderSettings.StopFraction);
+                    var target = entry * (1 + direction * _agentTraderSettings.TargetFraction);
+                    if (_agentBook.TryOpen(product, intent.Side, _agentTraderSettings.MarginPerTrade, _agentTraderSettings.Leverage,
+                            quote.Bid, quote.Ask, stop, target, now, "Agents IA", out var opened, out _) && opened is not null)
+                        AppendJournal($"Agents IA : {SideLabel(intent.Side)} x{opened.Leverage:0} {product} à {FormatPrice(opened.EntryPrice)} € — {intent.Reason}");
+                }
+                _agentLastTrade[product] = now;
+                SaveLeverageState();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception exception)
+        {
+            AppLog.Write(exception, "Agents IA traders");
+        }
+        finally
+        {
+            _agentCycleRunning = false;
+        }
+    }
+
+    private static string SideLabel(TradeSide side) => side == TradeSide.Long ? "achat" : "vente à découvert";
+
+    // ---------------------------------------------------------------- ordres à levier
+
+    private bool ExecuteLeveragedTicket(string product, LeverageTicketPlan plan, MarketQuote quote, LeveragedPaperBook book, string owner)
+    {
+        if (_paused || _emergencyActive)
+        {
+            MessageBox.Show("Pause sûre ou arrêt d'urgence actif : aucune nouvelle position.", "GoldenEye24",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
+        if (!book.TryOpen(product, plan.Side, plan.Margin, plan.Leverage, quote.Bid, quote.Ask,
+                plan.StopPrice, plan.TargetPrice, DateTimeOffset.UtcNow, owner, out var position, out var error) ||
+            position is null)
+        {
+            MessageBox.Show("Position refusée : " + error, "GoldenEye24", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
+        SaveLeverageState();
+        var message =
+            $"Compte {book.Name} : {SideLabel(plan.Side)} x{plan.Leverage:0} {product}, mise {FormatMoney(plan.Margin)} " +
+            $"à {FormatPrice(position.EntryPrice)} €, liquidation {FormatPrice(position.LiquidationPrice)} €" +
+            (position.StopPrice > 0 ? $", stop {FormatPrice(position.StopPrice)} €" : ", sans stop") +
+            (position.TargetPrice > 0 ? $", objectif {FormatPrice(position.TargetPrice)} €" : "") + ". Argent fictif.";
+        AppendJournal(message);
+        _status.Text = message;
+        UpdateQuickPosition();
+        return true;
+    }
+
+    private async Task CloseLeveragedAsync(LeveragedPaperBook book, LeveragedPosition position, bool confirm)
+    {
+        var quote = await FetchTradingQuoteAsync(position.Product, _lifetimeCts.Token);
+        if (quote is null)
+        {
+            MessageBox.Show("Cours Coinbase indisponible : fermeture impossible pour le moment.", "GoldenEye24",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        if (confirm && MessageBox.Show(
+                $"Fermer {SideLabel(position.Side)} x{position.Leverage:0} {position.Product} (compte {book.Name}) ?",
+                "GoldenEye24", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+            return;
+        var trade = book.Close(position.Id, quote.Bid, quote.Ask, LeveragedExitReason.Manual, DateTimeOffset.UtcNow);
+        if (trade is null) return;
+        SaveLeverageState();
+        var message = $"Compte {book.Name} : {SideLabel(trade.Side)} {trade.Product} fermée, résultat {FormatProfitLoss(trade.NetProfitLoss)} (fictif).";
+        AppendJournal(message);
+        _status.Text = message;
+        UpdateQuickPosition();
+        if (_currentPageIndex == AccountsPageIndex) ShowPage(AccountsPageIndex);
+    }
+
+    private async Task CopyAgentPositionAsync(LeveragedPosition position)
+    {
+        if (!ManualTradingAllowed()) return;
+        var quote = await FetchTradingQuoteAsync(position.Product, _lifetimeCts.Token);
+        if (quote is null) return;
+        var margin = Math.Min(position.Margin, Math.Floor(_demoLeverage.Cash));
+        if (MessageBox.Show(
+                $"Copier la position de l'agent dans ton compte Démo ?\n\n{SideLabel(position.Side)} x{position.Leverage:0} {position.Product}, " +
+                $"mise {FormatMoney(margin)}, mêmes stop loss et take profit. Argent fictif.",
+                "GoldenEye24 — copier l'agent", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            return;
+        var plan = LeverageTicketCalculator.Plan(position.Side, margin, position.Leverage, quote.Bid, quote.Ask,
+            position.StopPrice > 0 ? new ProtectionInput(true, ProtectionUnit.Price, position.StopPrice) : ProtectionInput.Off,
+            position.TargetPrice > 0 ? new ProtectionInput(true, ProtectionUnit.Price, position.TargetPrice) : ProtectionInput.Off,
+            _demoLeverage.Settings, _demoLeverage.Cash, _riskSettings.MinimumOrderAmount);
+        if (!plan.IsValid)
+        {
+            MessageBox.Show("Copie impossible : " + string.Join(" ", plan.Errors), "GoldenEye24",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        if (ExecuteLeveragedTicket(position.Product, plan, quote, _demoLeverage, "Copie agents IA"))
+            ShowPage(AccountsPageIndex);
+    }
+
+    // ---------------------------------------------------------------- cartes d'agents
+
+    private static List<CardListControl.Card> AgentCards(AgentVerdict verdict) =>
+        verdict.Opinions.Select(opinion => new CardListControl.Card(
+            "🤖",
+            opinion.Agent,
+            opinion.Reason,
+            StanceColor(opinion.Stance),
+            opinion.StanceLabel,
+            StanceColor(opinion.Stance),
+            opinion.Strength > 0 ? $"force {opinion.Strength:P0}" : "")).ToList();
+
+    private static Color StanceColor(AgentStance stance) => stance switch
+    {
+        AgentStance.Buy => Positive,
+        AgentStance.Sell => Negative,
+        AgentStance.Caution => Warning,
+        _ => Muted
+    };
+
+    // ---------------------------------------------------------------- page Comptes
+
+    private Control BuildAccountsPage()
+    {
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1, BackColor = Background };
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 128));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        var tabs = new FlowLayoutPanel { Dock = DockStyle.Fill, BackColor = Background, WrapContents = false, Padding = new Padding(0, 6, 0, 0) };
+        foreach (var tab in new[] { "Réel", "Démo", "Agents IA" })
+        {
+            var button = CreateButton(tab == "Réel" ? "Compte réel 🔒" : tab == "Démo" ? "Compte démo" : "Compte agents IA", tab == _accountTab);
+            button.Height = 38;
+            button.Margin = new Padding(0, 0, 10, 0);
+            button.Click += (_, _) =>
+            {
+                _accountTab = tab;
+                ShowPage(AccountsPageIndex);
+            };
+            tabs.Controls.Add(button);
+        }
+        if (_accountTab == "Agents IA")
+        {
+            var toggle = CreateButton(_agentTradingEnabled ? "■ Arrêter les agents traders" : "▶ Laisser les agents trader (fictif)", !_agentTradingEnabled);
+            toggle.Height = 38;
+            toggle.Margin = new Padding(30, 0, 0, 0);
+            toggle.Click += (_, _) =>
+            {
+                _agentTradingEnabled = !_agentTradingEnabled;
+                AppendJournal(_agentTradingEnabled
+                    ? "Agents IA traders activés sur le compte Agents IA (argent fictif)."
+                    : "Agents IA traders arrêtés.");
+                SaveLeverageState();
+                ShowPage(AccountsPageIndex);
+            };
+            tabs.Controls.Add(toggle);
+        }
+        layout.Controls.Add(tabs, 0, 0);
+
+        if (_accountTab == "Réel")
+        {
+            var scorecard = AgentScorecard.Compute(_agentBook.Trades, _agentBook.InitialCash, _agentBook.Equity, DateTimeOffset.Now);
+            var locked = TextPanel(
+                "COMPTE RÉEL COINBASE — VERROUILLÉ\n\n" +
+                $"Mode actuel : {LiveModeLabel(_liveGate.EffectiveMode)}. Les agents IA achètent et vendent en argent fictif " +
+                "sur les vrais prix Coinbase ; rien n'est envoyé à ton compte.\n\n" +
+                "Le branchement réel est prêt mais fermé. Quand tu le décideras, il fonctionnera ainsi :\n" +
+                "• une clé Coinbase « Voir + Trader » saisie par toi (toute clé qui autorise les retraits est refusée) ;\n" +
+                "• mode Assisté (tu confirmes chaque ordre) ou Autonome (dans un budget) ;\n" +
+                $"• au plus {_liveGate.Settings.MaximumOrderEuros:0} € par ordre, {_liveGate.Settings.DailyBudgetEuros:0} € par jour, " +
+                $"{_liveGate.Settings.MaximumOpenPositions} positions ouvertes ;\n" +
+                "• aperçu Coinbase (frais et prix réels) avant chaque ordre, comptant en euros uniquement, sans levier ;\n" +
+                "• bouton d'arrêt d'urgence.\n\n" +
+                $"Bulletin des agents : {scorecard.Verdict}\n" +
+                string.Join("\n", scorecard.Criteria.Select(criterion =>
+                    $"{(criterion.Passed ? "✓" : "✗")} {criterion.Label} — {criterion.Detail}")));
+            layout.Controls.Add(locked, 0, 1);
+            layout.SetRowSpan(locked, 2);
+            return layout;
+        }
+
+        var book = _accountTab == "Démo" ? _demoLeverage : _agentBook;
+        var metrics = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, BackColor = Background };
+        for (var index = 0; index < 4; index++) metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+        var unrealized = book.Positions.Sum(position => position.UnrealizedProfitLoss);
+        if (_accountTab == "Démo")
+        {
+            metrics.Controls.Add(CreateMetric("acc_spot", "COMPTANT (x1)", FormatMoney(_portfolio.TotalValue), Gold), 0, 0);
+            metrics.Controls.Add(CreateMetric("acc_lev", "COMPTE À LEVIER", FormatMoney(book.Equity), Gold), 1, 0);
+        }
+        else
+        {
+            metrics.Controls.Add(CreateMetric("acc_lev", "CAPITAL DES AGENTS", FormatMoney(book.Equity), Gold), 0, 0);
+            metrics.Controls.Add(CreateMetric("acc_state", "AGENTS TRADERS", _agentTradingEnabled ? "ACTIFS" : "À L'ARRÊT",
+                _agentTradingEnabled ? Positive : Muted), 1, 0);
+        }
+        metrics.Controls.Add(CreateMetric("acc_margin", "MARGE UTILISÉE", FormatMoney(book.UsedMargin), Foreground), 2, 0);
+        var total = book.RealizedProfitLoss + unrealized;
+        metrics.Controls.Add(CreateMetric("acc_pnl", "GAIN / PERTE LEVIER", FormatProfitLoss(total), total < 0 ? Negative : Positive), 3, 0);
+        layout.Controls.Add(metrics, 0, 1);
+
+        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
+        var cards = new CardListControl
+        {
+            Dock = DockStyle.Top,
+            EmptyText = _accountTab == "Démo"
+                ? "Aucune position. Ouvre-en une depuis Marchés, le Mode rapide ou le ticket d'ordre."
+                : _agentTradingEnabled
+                    ? "Les agents surveillent tes favoris et les marchés les plus actifs ; ils ouvriront une position quand leur avis sera net."
+                    : "Les agents sont à l'arrêt. Clique sur « Laisser les agents trader » pour les voir travailler (argent fictif)."
+        };
+        var list = new List<CardListControl.Card>();
+        if (_accountTab == "Agents IA") list.AddRange(ScorecardCards(AgentScorecard.Compute(
+            _agentBook.Trades, _agentBook.InitialCash, _agentBook.Equity, DateTimeOffset.Now)));
+        foreach (var position in book.Positions)
+        {
+            var color = position.UnrealizedProfitLoss >= 0 ? Positive : Negative;
+            list.Add(new CardListControl.Card(
+                position.OpenedAt.ToLocalTime().ToString("HH:mm", CultureInfo.CurrentCulture),
+                $"{position.Product.Replace("-EUR", "")}   •   {(position.Side == TradeSide.Long ? "ACHAT" : "VENTE")} x{position.Leverage:0}",
+                $"entrée {FormatPrice(position.EntryPrice)} €  •  liquidation {FormatPrice(position.LiquidationPrice)} €  •  " +
+                $"stop {FormatPrice(position.StopPrice)} €  •  objectif {FormatPrice(position.TargetPrice)} €",
+                position.Side == TradeSide.Long ? Positive : Negative,
+                FormatProfitLoss(position.UnrealizedProfitLoss),
+                color,
+                _accountTab == "Démo" ? "clic : fermer la position" : "clic : copier dans mon compte Démo",
+                position));
+        }
+        if (_accountTab == "Démo")
+        {
+            foreach (var spot in _portfolio.Positions)
+            {
+                list.Add(new CardListControl.Card(
+                    spot.OpenedAt.ToLocalTime().ToString("HH:mm", CultureInfo.CurrentCulture),
+                    $"{spot.Product.Replace("-EUR", "")}   •   COMPTANT x1",
+                    $"entrée {FormatPrice(spot.EntryPrice)} €  •  stop {FormatPrice(spot.StopPrice)} €  •  objectif {FormatPrice(spot.TargetPrice)} €",
+                    Gold,
+                    FormatProfitLoss(spot.ProfitLoss),
+                    spot.ProfitLoss >= 0 ? Positive : Negative,
+                    "clic : vendre",
+                    spot));
+            }
+        }
+        foreach (var trade in book.Trades.AsEnumerable().Reverse().Take(30))
+        {
+            list.Add(new CardListControl.Card(
+                trade.ClosedAt.ToLocalTime().ToString("HH:mm", CultureInfo.CurrentCulture),
+                $"{trade.Product.Replace("-EUR", "")}   •   {(trade.Side == TradeSide.Long ? "achat" : "vente")} x{trade.Leverage:0} — fermée",
+                trade.Reason switch
+                {
+                    LeveragedExitReason.Liquidation => "Liquidation : mise perdue",
+                    LeveragedExitReason.StopLoss => "Stop loss",
+                    LeveragedExitReason.TakeProfit => "Take profit atteint",
+                    LeveragedExitReason.AgentDecision => "Fermée par les agents",
+                    _ => "Fermée à la main"
+                },
+                Muted,
+                FormatProfitLoss(trade.NetProfitLoss),
+                trade.NetProfitLoss >= 0 ? Positive : Negative,
+                "historique"));
+        }
+        cards.SetCards(list);
+        cards.CardClicked += async card =>
+        {
+            switch (card.Tag)
+            {
+                case LeveragedPosition position when _accountTab == "Démo":
+                    await CloseLeveragedAsync(_demoLeverage, position, true);
+                    break;
+                case LeveragedPosition position:
+                    await CopyAgentPositionAsync(position);
+                    break;
+                case PaperPosition spot:
+                    await SellProductAsync(spot.Product, true);
+                    ShowPage(AccountsPageIndex);
+                    break;
+            }
+        };
+        scroll.Controls.Add(cards);
+        layout.Controls.Add(scroll, 0, 2);
+        return layout;
+    }
+
+    private static string LiveModeLabel(LiveTradingMode mode) => mode switch
+    {
+        LiveTradingMode.Off => "arrêté",
+        LiveTradingMode.Paper => "argent fictif",
+        LiveTradingMode.Assisted => "réel assisté",
+        _ => "réel autonome"
+    };
+
+    /// <summary>Bulletin des agents : de quoi juger s'ils méritent un jour l'argent réel.</summary>
+    private static List<CardListControl.Card> ScorecardCards(AgentScorecard scorecard)
+    {
+        var cards = new List<CardListControl.Card>
+        {
+            new("📋", "BULLETIN DES AGENTS",
+                scorecard.Trades == 0
+                    ? "Aucun trade terminé pour l'instant."
+                    : $"{scorecard.Trades} trades • réussite {scorecard.WinRate:P0} • gain moyen {FormatProfitLoss(scorecard.AverageWin)} • " +
+                      $"perte moyenne {FormatProfitLoss(scorecard.AverageLoss)} • pire baisse {scorecard.MaximumDrawdownFraction:P1}",
+                Muted,
+                FormatProfitLoss(scorecard.NetProfitLoss),
+                scorecard.NetProfitLoss < 0 ? Negative : Positive,
+                scorecard.Verdict,
+                scorecard)
+        };
+        cards.AddRange(scorecard.Criteria.Select(criterion => new CardListControl.Card(
+            criterion.Passed ? "✓" : "✗",
+            criterion.Label,
+            "Critère pour envisager l'argent réel",
+            Muted,
+            criterion.Detail,
+            criterion.Passed ? Positive : Warning,
+            criterion.Passed ? "rempli" : "pas encore",
+            criterion)));
+        return cards;
+    }
+}

@@ -1,0 +1,17 @@
+**/bin/
+**/obj/
+.build-appdata/
+.nuget-packages/
+publication/
+research-output/
+*.user
+*.suo
+*.log
+
+
+# Secrets : jamais dans le dépôt
+*.pem
+*.key
+.env
+config.yaml
+cdp_api_key*.json
