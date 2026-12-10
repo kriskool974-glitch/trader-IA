@@ -3,6 +3,57 @@ using System.Text.Json.Serialization;
 using System.Globalization;
 using Sentinelle24.Core;
 
+if (args.Length > 0 && args[0] == "--labo")
+{
+    // Laboratoire : stratégies simples + moteur GoldenEye sur 2 ans de bougies horaires Yahoo Finance.
+    var laboOut = args.Length > 1 ? Path.GetFullPath(args[1]) : Path.Combine(Environment.CurrentDirectory, "labo");
+    Directory.CreateDirectory(laboOut);
+    var symbols = args.Length > 2 ? args.Skip(2).ToArray() : new[] { "BTC-EUR", "ETH-EUR", "SOL-EUR", "XRP-EUR" };
+    var lines = new List<string>();
+    var all = new List<LabResult>();
+    foreach (var symbol in symbols)
+    {
+        IReadOnlyList<Candle> hourly;
+        try { hourly = await StrategyLab.DownloadHourlyAsync(symbol, "730d", CancellationToken.None); }
+        catch (Exception exception) { Console.WriteLine($"{symbol}: téléchargement impossible ({exception.Message})"); continue; }
+        Console.WriteLine($"{symbol}: {hourly.Count} bougies 1 h, {hourly[0].UtcTime:yyyy-MM-dd} → {hourly[^1].UtcTime:yyyy-MM-dd}");
+        await File.WriteAllTextAsync(Path.Combine(laboOut, symbol + ".json"),
+            JsonSerializer.Serialize(hourly.Select(c => new[] { c.UnixTime, c.Low, c.High, c.Open, c.Close, c.Volume })));
+        foreach (var (label, costs) in new[] { ("maker", LabCosts.MakerEntry), ("preneur", LabCosts.Taker) })
+        {
+            foreach (var result in StrategyLab.RunAll(symbol, hourly, costs))
+            {
+                all.Add(result with { Strategy = result.Strategy + " [" + label + "]" });
+                lines.Add(StrategyLab.Format(all[^1]));
+            }
+        }
+        foreach (var (label, risk, tradingCosts) in new[]
+                 {
+                     ("GoldenEye prudent [preneur]", RiskSettings.Conservative, TradingCosts.ConservativePaper),
+                     ("GoldenEye frais réduits [maker]", RiskSettings.FeeAware, new TradingCosts(0.0050, 0.0005)),
+                 })
+        {
+            try
+            {
+                var engineResult = new BacktestEngine().Run(symbol, hourly, new BacktestSettings { Risk = risk, Costs = tradingCosts });
+                var m = engineResult.Metrics;
+                lines.Add(string.Format(CultureInfo.GetCultureInfo("fr-FR"),
+                    "{0,-32} {1,-9} trades={2,4} réussite={3,5:P0} net={4,8:P1} PF={5,5:0.00} DD={6,6:P1} expo={7,5:P0}",
+                    label, symbol, m.TradeCount, m.WinRate, m.TotalReturn, m.ProfitFactor, m.MaximumDrawdown, m.ExposureFraction));
+            }
+            catch (Exception exception) { lines.Add($"{label} {symbol}: {exception.Message}"); }
+        }
+        lines.Add("");
+    }
+    var robust = all.Where(r => r.IsRobust).ToList();
+    lines.Add($"Stratégies robustes (≥ 20 trades, gagnantes après frais sur les 2 moitiés, PF ≥ 1,2) : {robust.Count}");
+    lines.AddRange(robust.Select(StrategyLab.Format));
+    await File.WriteAllLinesAsync(Path.Combine(laboOut, "labo.txt"), lines);
+    await File.WriteAllTextAsync(Path.Combine(laboOut, "labo.json"), JsonSerializer.Serialize(all, new JsonSerializerOptions { WriteIndented = true }));
+    lines.ForEach(Console.WriteLine);
+    return;
+}
+
 var outputDirectory = args.Length > 0
     ? Path.GetFullPath(args[0])
     : Path.Combine(Environment.CurrentDirectory, "research-output");
