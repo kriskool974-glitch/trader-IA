@@ -1724,11 +1724,19 @@ try
         if (!string.IsNullOrWhiteSpace(captureDir))
         {
             Directory.CreateDirectory(captureDir);
+            // Fenêtre affichée hors de l'écran SANS activation (SW_SHOWNOACTIVATE) : le clavier de l'utilisateur
+            // reste dans son application, rien n'apparaît devant lui.
+            form.StartPosition = FormStartPosition.Manual;
+            form.ShowInTaskbar = false;
+            form.Location = new System.Drawing.Point(-6000, -6000);
+            NativeCapture.ShowWindow(form.Handle, 4);
+            form.Location = new System.Drawing.Point(-6000, -6000);
+            Application.DoEvents();
             void Capture(string name, int page, Action? prepare = null)
             {
                 prepare?.Invoke();
                 showPage.Invoke(form, new object[] { page });
-                Application.DoEvents();
+                for (var pump = 0; pump < 5; pump++) { Application.DoEvents(); Thread.Sleep(40); }
                 using var shot = new System.Drawing.Bitmap(form.ClientSize.Width, form.ClientSize.Height);
                 form.DrawToBitmap(shot, new System.Drawing.Rectangle(System.Drawing.Point.Empty, form.ClientSize));
                 shot.Save(Path.Combine(captureDir, name + ".png"), System.Drawing.Imaging.ImageFormat.Png);
@@ -1743,6 +1751,7 @@ try
             Capture("8_comptes_reel", 17, () => accountTabField?.SetValue(form, "Réel"));
             assetFilterField?.SetValue(form, AssetClass.Crypto);
             accountTabField?.SetValue(form, "Démo");
+            NativeCapture.ShowWindow(form.Handle, 0);
             Check(Directory.GetFiles(captureDir, "*.png").Length >= 8, "Captures d'écran hors écran générées");
         }
         Check(
@@ -2103,4 +2112,10 @@ sealed class StubHandler : HttpMessageHandler
         LastPath = request.RequestUri?.AbsolutePath ?? string.Empty;
         return Task.FromResult(new HttpResponseMessage(_status) { Content = new StringContent(_body) });
     }
+}
+
+static class NativeCapture
+{
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    internal static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 }
