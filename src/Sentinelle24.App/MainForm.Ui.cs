@@ -980,6 +980,7 @@ public sealed partial class MainForm
         analysisSettings.Controls.Add(SettingRow("Coût maximal des rotations (€)", _maximumDailyRotationCost));
         analysisSettings.Controls.Add(SettingRow("Corrélation maximale (%)", _maximumCorrelationPercent));
         analysisSettings.Controls.Add(SettingRow("Confirmation d’une rotation (s)", _rotationConfirmationSeconds));
+        analysisSettings.Controls.Add(_feeAwareEnabled);
         analysisSettings.Controls.Add(_continuousRotationEnabled);
         analysisSettings.Controls.Add(new Label
         {
@@ -1000,11 +1001,12 @@ public sealed partial class MainForm
             _recommendedOrderAmount.Value = 20;
             _stopLossPercent.Value = 1.5M;
             _takeProfitPercent.Value = 4.5M;
-            _maximumDailyRotations.Value = 3;
+            _maximumDailyRotations.Value = 1;
             _maximumDailyRotationCost.Value = 2;
             _maximumCorrelationPercent.Value = 85;
             _rotationConfirmationSeconds.Value = 15;
-            _continuousRotationEnabled.Checked = true;
+            _continuousRotationEnabled.Checked = false;
+            _feeAwareEnabled.Checked = true;
             _status.Text = "Réglages d’analyse conseillés restaurés.";
         };
         analysisSettings.Controls.Add(defaults);

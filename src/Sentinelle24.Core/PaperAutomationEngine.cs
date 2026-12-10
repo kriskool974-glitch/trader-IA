@@ -89,6 +89,13 @@ public sealed class PaperAutomationEngine
         new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTimeOffset> _cancelledRotationUntil =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, PendingMakerEntry> _makerEntries =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Ordre d'achat limite (maker) qui attend au prix acheteur.</summary>
+    public sealed record PendingMakerEntry(string Product, double Limit, double Amount, DateTimeOffset CreatedUtc, string Reason);
+
+    public IReadOnlyCollection<PendingMakerEntry> PendingMakerEntries => _makerEntries.Values;
 
     public PaperAutomationEngine(
         PaperPortfolio portfolio,
@@ -135,6 +142,8 @@ public sealed class PaperAutomationEngine
             allowDiscretionaryRotation,
             recentReturns).ToList();
         _governance.Observe(quotes, _portfolio, nowUtc);
+        if (_makerEntries.Count > 0)
+            actions.AddRange(ProcessMakerEntries(quotes, nowUtc, maximumQuoteAge, allowEntries));
         var rotationTargets = actions
             .Where(action => action.Action == "VENTE SIMULÉE" &&
                              !string.IsNullOrWhiteSpace(action.ReplacementProduct))
@@ -150,6 +159,9 @@ public sealed class PaperAutomationEngine
         {
             if (_portfolio.Positions.Any(position =>
                     position.Product.Equals(result.Product, StringComparison.OrdinalIgnoreCase)))
+                continue;
+            if (_makerEntries.ContainsKey(result.Product)) continue;
+            if (result.EstimatedNetEdgeFraction < _settings.MinimumNetEdgeFraction)
                 continue;
             if (_lastExitAt.TryGetValue(result.Product, out var lastExit) &&
                 nowUtc - lastExit < TimeSpan.FromMinutes(_settings.CooldownMinutes))
@@ -175,7 +187,7 @@ public sealed class PaperAutomationEngine
                 _portfolio.CurrentDrawdown,
                 _portfolio.DailyProfitLoss,
                 _portfolio.SessionStartEquity,
-                _portfolio.Positions.Count,
+                _portfolio.Positions.Count + _makerEntries.Count,
                 _settings);
             if (block is not null)
             {
@@ -215,7 +227,24 @@ public sealed class PaperAutomationEngine
                 _settings);
             amount = Math.Min(amount, _recommendedOrderAmount);
             amount *= DecisionPolicy.PositionSizeFactor(result);
+            amount = Math.Min(amount, _portfolio.Cash - _makerEntries.Values.Sum(entry => entry.Amount));
             if (amount < _settings.MinimumOrderAmount) continue;
+            if (_settings.MakerEntries)
+            {
+                // Ordre limite au prix acheteur : frais maker, aucun glissement. S'il n'est pas exécuté
+                // à temps, il est annulé plutôt que remplacé par un achat au marché (frais taker).
+                var reason = DecisionPolicy.IsPrudent(result)
+                    ? $"candidat prudent {result.SourceTier}"
+                    : $"quorum {result.SourceTier} validé";
+                _makerEntries[result.Product] = new PendingMakerEntry(result.Product, quote.Bid, amount, nowUtc, reason);
+                actions.Add(new AutomationAction(
+                    nowUtc,
+                    result.Product,
+                    "ORDRE LIMITE",
+                    $"{reason} : achat limite (maker) placé au prix acheteur, valable {_settings.MakerOrderTimeoutSeconds / 60.0:0.#} min",
+                    amount));
+                continue;
+            }
             if (!_portfolio.Buy(
                     result.Product,
                     amount,
@@ -431,6 +460,16 @@ public sealed class PaperAutomationEngine
                                 ? PaperExitReason.MaximumHoldingPeriod
                                 : (PaperExitReason?)null;
 
+            // Détention minimale : pas de sortie « de confort » trop tôt (chaque aller-retour coûte des frais).
+            // Les stops, le take profit et une perte critique restent immédiats.
+            if (reason == PaperExitReason.SignalDeterioration && _settings.MinimumHoldingMinutes > 0 &&
+                nowUtc - snapshot.OpenedAt < TimeSpan.FromMinutes(_settings.MinimumHoldingMinutes) &&
+                snapshot.ProfitLossPercent > PositionMonitoringPolicy.CriticalLossFraction)
+            {
+                reason = null;
+                immediateTickRotation = false;
+            }
+
             var estimatedRotationCost = reason == PaperExitReason.SignalDeterioration && replacement is not null
                 ? EstimateRotationCost(snapshot)
                 : 0;
@@ -456,13 +495,15 @@ public sealed class PaperAutomationEngine
                 continue;
             }
 
+            var makerExit = reason == PaperExitReason.TakeProfit && _settings.MakerTakeProfit && snapshot.TargetPrice > 0;
             if (reason is not null && _portfolio.SellAll(
                     snapshot.Product,
-                    rawBid,
+                    makerExit ? snapshot.TargetPrice : rawBid,
                     out var proceeds,
                     out var profitLoss,
                     reason.Value,
-                    quote.TimestampUtc))
+                    quote.TimestampUtc,
+                    makerExit))
             {
                 _degradation.Remove(snapshot.Product);
                 _lastWarningAt.Remove(snapshot.Product);
@@ -508,6 +549,57 @@ public sealed class PaperAutomationEngine
                 quote.TimestampUtc,
                 quote.Source,
                 _settings.TrailingStopFraction);
+        }
+    }
+
+    private IEnumerable<AutomationAction> ProcessMakerEntries(
+        IReadOnlyDictionary<string, MarketQuote> quotes,
+        DateTimeOffset nowUtc,
+        TimeSpan maximumQuoteAge,
+        bool allowEntries)
+    {
+        foreach (var entry in _makerEntries.Values.ToList())
+        {
+            if (!allowEntries)
+            {
+                _makerEntries.Remove(entry.Product);
+                yield return new AutomationAction(nowUtc, entry.Product, "ORDRE LIMITE ANNULÉ",
+                    "pilote arrêté ou en pause : ordre limite retiré", entry.Amount);
+                continue;
+            }
+            var filled = TryFreshQuote(entry.Product, quotes, nowUtc, maximumQuoteAge, out var quote) &&
+                         (quote.Ask <= entry.Limit || quote.Last > 0 && quote.Last < entry.Limit);
+            if (filled)
+            {
+                _makerEntries.Remove(entry.Product);
+                if (_portfolio.Buy(
+                        entry.Product,
+                        Math.Min(entry.Amount, _portfolio.Cash),
+                        entry.Limit,
+                        quote.TimestampUtc,
+                        quote.Source,
+                        _settings.StopLossFraction,
+                        _settings.TakeProfitFraction,
+                        _settings.TrailingStopFraction,
+                        DecisionOrigin.Ai,
+                        asMaker: true))
+                {
+                    _portfolio.UpdatePrice(entry.Product, quote.Bid, quote.TimestampUtc, quote.Source,
+                        _settings.TrailingStopFraction);
+                    _governance.AttachReplacement(entry.Product, entry.Amount, entry.Limit, nowUtc);
+                    yield return new AutomationAction(nowUtc, entry.Product, "ACHAT SIMULÉ",
+                        $"{entry.Reason} : ordre limite maker exécuté à {entry.Limit:0.########} € (frais maker {_portfolio.Costs.MakerRate:P2}, sans glissement)",
+                        entry.Amount);
+                }
+                continue;
+            }
+            if (nowUtc - entry.CreatedUtc >= TimeSpan.FromSeconds(_settings.MakerOrderTimeoutSeconds))
+            {
+                _makerEntries.Remove(entry.Product);
+                _lastExitAt[entry.Product] = nowUtc - TimeSpan.FromMinutes(_settings.CooldownMinutes) + TimeSpan.FromMinutes(15);
+                yield return new AutomationAction(nowUtc, entry.Product, "ORDRE LIMITE ANNULÉ",
+                    "pas exécuté à temps : on n'achète pas au marché pour éviter les frais taker", entry.Amount);
+            }
         }
     }
 

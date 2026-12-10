@@ -15,10 +15,16 @@ public sealed partial class MainForm
             MaximumDailyRotationCost = (double)_maximumDailyRotationCost.Value,
             MaximumPositionCorrelation = (double)_maximumCorrelationPercent.Value / 100d,
             RotationConfirmationSeconds = (int)_rotationConfirmationSeconds.Value,
-            ContinuousRotationOnTickDown = _continuousRotationEnabled.Checked
+            // Le mode frais réduits coupe la rotation à chaque petite baisse (deux frais à chaque rotation).
+            ContinuousRotationOnTickDown = _continuousRotationEnabled.Checked && !_feeAwareEnabled.Checked,
+            MakerEntries = _feeAwareEnabled.Checked,
+            MakerTakeProfit = _feeAwareEnabled.Checked,
+            MinimumHoldingMinutes = _feeAwareEnabled.Checked ? RiskSettings.FeeAware.MinimumHoldingMinutes : 0,
+            MinimumNetEdgeFraction = _feeAwareEnabled.Checked ? RiskSettings.FeeAware.MinimumNetEdgeFraction : -1
         };
         updated.Validate();
         _riskSettings = updated;
+        _continuousRotationEnabled.Enabled = !_feeAwareEnabled.Checked;
         _maximumDailyRotations.Enabled = !_riskSettings.ContinuousRotationOnTickDown;
         _maximumDailyRotationCost.Enabled = !_riskSettings.ContinuousRotationOnTickDown;
         _rotationConfirmationSeconds.Enabled = !_riskSettings.ContinuousRotationOnTickDown;
@@ -72,6 +78,7 @@ public sealed partial class MainForm
             _rotationConfirmationSeconds.Value = ClampDecimal(state.Settings.RotationConfirmationSeconds, _rotationConfirmationSeconds.Minimum, _rotationConfirmationSeconds.Maximum);
             _continuousRotationEnabled.Checked = state.SchemaVersion < 3 ||
                                                 state.Settings.ContinuousRotationOnTickDown;
+            _feeAwareEnabled.Checked = state.Settings.FeeAwareMode;
             if (!string.IsNullOrWhiteSpace(state.Settings.CompanionToken) &&
                 state.Settings.CompanionToken.Length == 48)
                 _companionToken = state.Settings.CompanionToken;
@@ -146,7 +153,8 @@ public sealed partial class MainForm
                     _maximumDailyRotationCost.Value,
                     _maximumCorrelationPercent.Value,
                     _rotationConfirmationSeconds.Value,
-                    _continuousRotationEnabled.Checked),
+                    _continuousRotationEnabled.Checked,
+                    _feeAwareEnabled.Checked),
                 _lastDailyRadarDate,
                 _rotationGovernance.ExportState());
             var path = AppStatePath();
@@ -221,5 +229,6 @@ public sealed partial class MainForm
         decimal MaximumDailyRotationCost = 2,
         decimal MaximumCorrelationPercent = 85,
         decimal RotationConfirmationSeconds = 15,
-        bool ContinuousRotationOnTickDown = true);
+        bool ContinuousRotationOnTickDown = true,
+        bool FeeAwareMode = true);
 }

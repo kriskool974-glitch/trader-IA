@@ -1018,6 +1018,52 @@ Check(
     flatMarketLoss < -0.50 && costPortfolio.TotalFees > 0,
     "Aller-retour à prix constant reste déficitaire après frais et slippage");
 
+// --- Frais réduits : ordres limites maker, take profit limite, filtre de gain net ---
+{
+    var makerSettings = RiskSettings.FeeAware with { CooldownMinutes = 0 };
+    var makerPortfolio = new PaperPortfolio(1_000, TradingCosts.CoinbaseMakerPaper);
+    var makerEngine = new PaperAutomationEngine(makerPortfolio, makerSettings);
+    var makerResult = readyRisingResult with { Product = "MAKER-EUR", EstimatedNetEdgeFraction = 0.01 };
+    Check(DecisionPolicy.IsEligible(makerResult), "Frais réduits : candidat de test éligible");
+    IReadOnlyDictionary<string, MarketQuote> MakerQuotes(double bid, double ask, double last, DateTimeOffset at) =>
+        new Dictionary<string, MarketQuote>(StringComparer.OrdinalIgnoreCase) { ["MAKER-EUR"] = new("MAKER-EUR", bid, ask, last, at, "Test") };
+    var placed = makerEngine.Process(new[] { makerResult }, MakerQuotes(100, 100.1, 100.05, now), now, TimeSpan.FromSeconds(20), true, false);
+    var waiting = makerEngine.Process(new[] { makerResult }, MakerQuotes(100.1, 100.2, 100.15, now.AddSeconds(5)), now.AddSeconds(5), TimeSpan.FromSeconds(20), true, false);
+    Check(placed.Any(action => action.Action == "ORDRE LIMITE") && makerPortfolio.Positions.Count == 0 &&
+          waiting.All(action => action.Action != "ACHAT SIMULÉ") && makerEngine.PendingMakerEntries.Count == 1,
+        "Frais réduits : achat par ordre limite au prix acheteur, pas d'achat au marché");
+    var makerFill = makerEngine.Process(new[] { makerResult }, MakerQuotes(99.8, 99.95, 99.9, now.AddSeconds(10)), now.AddSeconds(10), TimeSpan.FromSeconds(20), true, false);
+    var makerPosition = makerPortfolio.Positions.SingleOrDefault();
+    Check(makerFill.Any(action => action.Action == "ACHAT SIMULÉ") && makerPosition is not null &&
+          Math.Abs(makerPosition.EntryPrice - 100) < 1e-9 &&
+          Math.Abs(makerPortfolio.TotalFees - makerPosition.Quantity * 100 * 0.004) < 1e-9,
+        "Frais réduits : ordre limite exécuté au prix limite avec frais maker 0,40 % et sans glissement");
+    var target = makerPosition!.TargetPrice;
+    makerEngine.Process(new[] { makerResult }, MakerQuotes(target + 0.5, target + 0.6, target + 0.55, now.AddMinutes(5)), now.AddMinutes(5), TimeSpan.FromSeconds(20), false, false);
+    var makerTrade = makerPortfolio.Trades.LastOrDefault();
+    Check(makerTrade is not null && makerTrade.ExitReason == PaperExitReason.TakeProfit && Math.Abs(makerTrade.ExitPrice - target) < 1e-9 &&
+          Math.Abs(makerTrade.ExitFee - makerTrade.Quantity * target * 0.004) < 1e-9,
+        "Frais réduits : take profit en ordre limite maker au prix objectif");
+
+    var slowPortfolio = new PaperPortfolio(1_000, TradingCosts.CoinbaseMakerPaper);
+    var slowEngine = new PaperAutomationEngine(slowPortfolio, makerSettings);
+    var slowResult = makerResult with { Product = "SLOW-EUR" };
+    IReadOnlyDictionary<string, MarketQuote> SlowQuotes(DateTimeOffset at) =>
+        new Dictionary<string, MarketQuote>(StringComparer.OrdinalIgnoreCase) { ["SLOW-EUR"] = new("SLOW-EUR", 100, 100.1, 100.05, at, "Test") };
+    slowEngine.Process(new[] { slowResult }, SlowQuotes(now), now, TimeSpan.FromSeconds(20), true, false);
+    var expired = slowEngine.Process(new[] { slowResult }, SlowQuotes(now.AddSeconds(181)), now.AddSeconds(181), TimeSpan.FromSeconds(20), true, false);
+    Check(expired.Any(action => action.Action == "ORDRE LIMITE ANNULÉ") && slowPortfolio.Positions.Count == 0 &&
+          slowEngine.PendingMakerEntries.Count == 0 && Math.Abs(slowPortfolio.Cash - 1_000) < 1e-9,
+        "Frais réduits : ordre limite non exécuté annulé après 3 min, sans repli au marché");
+
+    var thinPortfolio = new PaperPortfolio(1_000, TradingCosts.CoinbaseMakerPaper);
+    var thinEngine = new PaperAutomationEngine(thinPortfolio, makerSettings);
+    var thin = thinEngine.Process(new[] { makerResult with { EstimatedNetEdgeFraction = 0.0005 } }, MakerQuotes(100, 100.1, 100.05, now), now, TimeSpan.FromSeconds(20), true, false);
+    Check(thin.All(action => action.Action != "ORDRE LIMITE") && thinEngine.PendingMakerEntries.Count == 0 &&
+          TradingCosts.CoinbaseMakerPaper.MakerEntryRoundTripRate < TradingCosts.CoinbaseMakerPaper.RoundTripRate &&
+          !RiskSettings.FeeAware.ContinuousRotationOnTickDown && RiskSettings.FeeAware.MaximumDailyRotations == 1,
+        "Frais réduits : pas d'entrée si le gain attendu ne dépasse pas les frais de 0,10 % ; rotation à chaque baisse coupée");
+}
 var conservativeRisk = RiskSettings.Conservative;
 var riskAmount = RiskManager.ComputeOrderAmount(
     10_000,

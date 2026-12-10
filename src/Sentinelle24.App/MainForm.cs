@@ -101,7 +101,7 @@ public sealed partial class MainForm : Form
     {
         Minimum = 0,
         Maximum = 20,
-        Value = 3,
+        Value = 1,
         Width = 90,
         BackColor = PanelColor2,
         ForeColor = Foreground
@@ -135,10 +135,19 @@ public sealed partial class MainForm : Form
         BackColor = PanelColor2,
         ForeColor = Foreground
     };
-    private readonly CheckBox _continuousRotationEnabled = new()
+    private readonly CheckBox _feeAwareEnabled = new()
     {
         AutoSize = true,
         Checked = true,
+        Text = "Mode frais réduits : achats par ordre limite (maker), take profit limite, détention minimale 2 h, " +
+               "entrée seulement si le gain attendu dépasse les frais",
+        ForeColor = Color.FromArgb(120, 220, 150),
+        BackColor = PanelColor
+    };
+    private readonly CheckBox _continuousRotationEnabled = new()
+    {
+        AutoSize = true,
+        Checked = false,
         Text = "Rotation intelligente : réagir au premier recul, après contrôle des coûts",
         ForeColor = Warning,
         BackColor = PanelColor
@@ -356,9 +365,9 @@ public sealed partial class MainForm : Form
     private readonly List<AnalysisResult> _quickDecisions = new();
     private readonly Dictionary<string, IReadOnlyList<double>> _recentReturns =
         new(StringComparer.OrdinalIgnoreCase);
-    private readonly PaperPortfolio _portfolio = new(10_000, TradingCosts.ConservativePaper);
+    private readonly PaperPortfolio _portfolio = new(10_000, TradingCosts.CoinbaseMakerPaper);
     private readonly RotationGovernance _rotationGovernance = new();
-    private RiskSettings _riskSettings = RiskSettings.Conservative;
+    private RiskSettings _riskSettings = RiskSettings.FeeAware;
     // Prototype de l'enveloppe que l'humain devra confirmer avant toute future
     // activation réelle. L'objet est immuable et n'est jamais exposé au moteur IA.
     private readonly HumanRiskLimits _humanRiskLimits = new(
@@ -471,6 +480,7 @@ public sealed partial class MainForm : Form
         _maximumCorrelationPercent.ValueChanged += (_, _) => ApplyTradingSettings(!_loadingAppState);
         _rotationConfirmationSeconds.ValueChanged += (_, _) => ApplyTradingSettings(!_loadingAppState);
         _continuousRotationEnabled.CheckedChanged += (_, _) => ApplyTradingSettings(!_loadingAppState);
+        _feeAwareEnabled.CheckedChanged += (_, _) => ApplyTradingSettings(!_loadingAppState);
         _androidCompanionEnabled.CheckedChanged += (_, _) => ConfigureAndroidCompanion(true);
         _fullscreen.Click += (_, _) => ToggleFullScreen();
         _previous.Click += (_, _) => MovePriority(-1);

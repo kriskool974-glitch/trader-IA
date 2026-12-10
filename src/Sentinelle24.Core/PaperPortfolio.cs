@@ -54,7 +54,8 @@ public sealed class PaperPortfolio
         double stopLossFraction = 0,
         double takeProfitFraction = 0,
         double trailingStopFraction = 0,
-        DecisionOrigin origin = DecisionOrigin.Hybrid)
+        DecisionOrigin origin = DecisionOrigin.Hybrid,
+        bool asMaker = false)
     {
         RollSession(quoteAt ?? DateTimeOffset.UtcNow);
         if (string.IsNullOrWhiteSpace(product) ||
@@ -64,10 +65,12 @@ public sealed class PaperPortfolio
             !ValidFraction(takeProfitFraction) ||
             !ValidFraction(trailingStopFraction)) return false;
 
-        var fill = Costs.BuyFill(price);
-        var quantity = amount / (fill * (1 + Costs.TakerFeeRate));
+        // Ordre limite maker : exécuté au prix limite, sans glissement, frais maker.
+        var fill = asMaker ? price : Costs.BuyFill(price);
+        var feeRate = asMaker ? Costs.MakerRate : Costs.TakerFeeRate;
+        var quantity = amount / (fill * (1 + feeRate));
         var notional = quantity * fill;
-        var fee = Costs.Fee(notional);
+        var fee = Math.Max(0, notional) * feeRate;
         var debit = notional + fee;
         if (!double.IsFinite(quantity) || quantity <= 0 || debit > Cash + 0.0000001)
             return false;
@@ -129,7 +132,8 @@ public sealed class PaperPortfolio
         out double proceeds,
         out double profitLoss,
         PaperExitReason reason = PaperExitReason.Manual,
-        DateTimeOffset? quoteAt = null)
+        DateTimeOffset? quoteAt = null,
+        bool asMaker = false)
     {
         proceeds = 0;
         profitLoss = 0;
@@ -143,9 +147,9 @@ public sealed class PaperPortfolio
         var closedAt = quoteAt ?? DateTimeOffset.UtcNow;
         RollSession(closedAt);
         var position = _positions[index];
-        var fill = Costs.SellFill(price);
+        var fill = asMaker ? price : Costs.SellFill(price);
         var gross = position.Quantity * fill;
-        var fee = Costs.Fee(gross);
+        var fee = Math.Max(0, gross) * (asMaker ? Costs.MakerRate : Costs.TakerFeeRate);
         proceeds = Math.Max(0, gross - fee);
         profitLoss = proceeds - position.Invested;
         Cash += proceeds;

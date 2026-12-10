@@ -2,8 +2,21 @@ namespace Sentinelle24.Core;
 
 public sealed record TradingCosts(
     double TakerFeeRate,
-    double SlippageRate)
+    double SlippageRate,
+    double MakerFeeRate = -1)
 {
+    /// <summary>Frais « maker » (ordre limite qui attend dans le carnet) ; à défaut, ceux du « taker ».</summary>
+    public double MakerRate => MakerFeeRate >= 0 ? MakerFeeRate : TakerFeeRate;
+
+    /// <summary>
+    /// Hypothèse prudente Coinbase Advanced en euros avec ordres limites : 0,40 % maker
+    /// (palier d'entrée arrondi au-dessus), 0,60 % taker, 0,05 % de glissement sur les ordres au marché.
+    /// </summary>
+    public static TradingCosts CoinbaseMakerPaper { get; } = new(0.0060, 0.0005, 0.0040);
+
+    /// <summary>Aller-retour avec entrée limite (maker, sans glissement) et sortie au marché (taker).</summary>
+    public double MakerEntryRoundTripRate => MakerRate + TakerFeeRate + SlippageRate;
+
     public static TradingCosts None { get; } = new(0, 0);
 
     // Hypothèse prudente pour Coinbase Advanced en euros (frais « taker » du palier
@@ -17,6 +30,8 @@ public sealed record TradingCosts(
             throw new ArgumentOutOfRangeException(nameof(TakerFeeRate));
         if (!double.IsFinite(SlippageRate) || SlippageRate is < 0 or >= 0.10)
             throw new ArgumentOutOfRangeException(nameof(SlippageRate));
+        if (!double.IsFinite(MakerFeeRate) || MakerFeeRate >= 0.10)
+            throw new ArgumentOutOfRangeException(nameof(MakerFeeRate));
     }
 
     public double BuyFill(double rawAsk) => ValidPrice(rawAsk) * (1 + SlippageRate);
@@ -49,9 +64,29 @@ public sealed record RiskSettings(
     double MaximumDailyRotationCost = 2.00,
     double MaximumPositionCorrelation = 0.85,
     int RotationConfirmationSeconds = 15,
-    bool ContinuousRotationOnTickDown = true)
+    bool ContinuousRotationOnTickDown = true,
+    bool MakerEntries = false,
+    int MakerOrderTimeoutSeconds = 180,
+    bool MakerTakeProfit = false,
+    int MinimumHoldingMinutes = 0,
+    double MinimumNetEdgeFraction = -1)
 {
     public static RiskSettings Conservative { get; } = new();
+
+    /// <summary>
+    /// Réglage « frais d'abord » : entrées par ordre limite maker (au prix acheteur, annulé après 3 min),
+    /// take profit en ordre limite maker, pas de rotation à chaque petite baisse, au plus 1 rotation par jour,
+    /// détention minimale de 2 h avant une sortie de confort (les stops restent immédiats), et entrée
+    /// seulement si le gain attendu dépasse les frais d'au moins 0,10 %.
+    /// </summary>
+    public static RiskSettings FeeAware { get; } = new(
+        ContinuousRotationOnTickDown: false,
+        MaximumDailyRotations: 1,
+        MakerEntries: true,
+        MakerOrderTimeoutSeconds: 180,
+        MakerTakeProfit: true,
+        MinimumHoldingMinutes: 120,
+        MinimumNetEdgeFraction: 0.0010);
 
     public void Validate()
     {
@@ -77,6 +112,12 @@ public sealed record RiskSettings(
             throw new ArgumentOutOfRangeException(nameof(MaximumPositionCorrelation));
         if (RotationConfirmationSeconds is < 5 or > 300)
             throw new ArgumentOutOfRangeException(nameof(RotationConfirmationSeconds));
+        if (MakerOrderTimeoutSeconds is < 10 or > 3_600)
+            throw new ArgumentOutOfRangeException(nameof(MakerOrderTimeoutSeconds));
+        if (MinimumHoldingMinutes is < 0 or > 10_080)
+            throw new ArgumentOutOfRangeException(nameof(MinimumHoldingMinutes));
+        if (!double.IsFinite(MinimumNetEdgeFraction))
+            throw new ArgumentOutOfRangeException(nameof(MinimumNetEdgeFraction));
         if (MaximumPositionFraction > MaximumExposureFraction)
             throw new ArgumentException("La taille maximale d'une position dépasse l'exposition totale.");
     }
