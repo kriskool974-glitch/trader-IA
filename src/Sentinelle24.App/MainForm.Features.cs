@@ -456,7 +456,7 @@ public sealed partial class MainForm
         if (material.Any(action => action.Action is "ACHAT SIMULÉ" or "VENTE SIMULÉE"))
             SaveAppState();
         if (notifications.Count == 0) return;
-        System.Media.SystemSounds.Exclamation.Play();
+        if (!CaptureMode) System.Media.SystemSounds.Exclamation.Play();
         var latest = notifications[^1];
         _status.Text = $"{latest.Action} {latest.Product} : {latest.Reason}";
         ShowImmediateNotification(
@@ -534,7 +534,7 @@ public sealed partial class MainForm
         if (newlyTriggered.Count > 0)
         {
             SaveAppState();
-            System.Media.SystemSounds.Exclamation.Play();
+            if (!CaptureMode) System.Media.SystemSounds.Exclamation.Play();
             _status.Text = "Alerte déclenchée : " + string.Join(
                 ", ",
                 newlyTriggered.Select(alert => alert.Product));
@@ -805,6 +805,7 @@ public sealed partial class MainForm
 
     private void SaveLearningState()
     {
+        if (CaptureMode) return;
         try
         {
             _learning.Save(LearningStatePath());

@@ -119,7 +119,7 @@ public sealed partial class MainForm
         {
             AppLog.Write(exception, "Analyse générale");
             _status.Text = "Analyse impossible : " + FriendlyError(exception);
-            MessageBox.Show(
+            if (!CaptureMode) MessageBox.Show(
                 FriendlyError(exception) + "\n\nVérifiez la connexion Internet puis réessayez.",
                 "GoldenEye24 — analyse impossible",
                 MessageBoxButtons.OK,

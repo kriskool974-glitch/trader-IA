@@ -57,6 +57,7 @@ public sealed partial class MainForm
 
     private void SaveLeverageState()
     {
+        if (CaptureMode) return;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(LeverageStatePath)!);

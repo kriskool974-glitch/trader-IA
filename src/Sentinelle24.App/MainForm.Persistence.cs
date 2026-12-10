@@ -126,6 +126,7 @@ public sealed partial class MainForm
 
     private void SaveAppState()
     {
+        if (CaptureMode) return;
         try
         {
             var timeframe = _timeframe.SelectedItem as Tf;
@@ -175,6 +176,7 @@ public sealed partial class MainForm
 
     private void SaveMirrorProtocol()
     {
+        if (CaptureMode) return;
         try
         {
             _mirrorProtocol.Save(MirrorProtocolPath());

@@ -6,9 +6,26 @@ internal static class Program
     private const string LegacyMutexName = @"Local\Sentinelle24_Assistant_Secure";
 
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
+        if (args.Length >= 2 && args[0].Equals("--captures", StringComparison.OrdinalIgnoreCase))
+        {
+            // Captures d'écran en lecture seule, hors écran, sans activer la fenêtre.
+            MainForm.CaptureMode = true;
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (_, eventArgs) => AppLog.Write(eventArgs.Exception, "Captures");
+            var captureForm = new MainForm();
+            captureForm.FormClosed += (_, _) => Application.ExitThread();
+            captureForm.ShowOffscreenWithoutActivation();
+            captureForm.BeginInvoke(async () =>
+            {
+                await captureForm.RunCaptureTourAsync(args[1]);
+                captureForm.Close();
+            });
+            Application.Run();
+            return;
+        }
         using var legacyMutex = new Mutex(false, LegacyMutexName, out var legacyNameWasFree);
         using var instanceMutex = new Mutex(true, MutexName, out var firstInstance);
         if (!firstInstance || !legacyNameWasFree)
