@@ -25,6 +25,9 @@ public sealed class MarketListControl : Control
         string Detail = "");
 
     private const int RowHeight = 64;
+
+    /// <summary>Texte affiché quand la liste est vide.</summary>
+    public string EmptyText { get; set; } = "Chargement des marchés Coinbase en euros…";
     private static readonly Color Back = Color.FromArgb(3, 14, 25);
     private static readonly Color RowBack = Color.FromArgb(7, 25, 40);
     private static readonly Color RowHover = Color.FromArgb(12, 34, 52);
@@ -95,7 +98,7 @@ public sealed class MarketListControl : Control
         g.Clear(Back);
         if (_rows.Count == 0)
         {
-            TextRenderer.DrawText(g, "Chargement des marchés Coinbase en euros…", _smallFont,
+            TextRenderer.DrawText(g, EmptyText, _smallFont,
                 new Point(16, 20), Muted);
             return;
         }

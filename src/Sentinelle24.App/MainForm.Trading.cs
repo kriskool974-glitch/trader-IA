@@ -506,6 +506,7 @@ public sealed partial class MainForm
             : AssetTickers(_assetClassFilter).ToList();
         source = _marketFilter switch
         {
+            "Favoris" when _assetClassFilter != AssetClass.Crypto => source,
             "Favoris" => source.Where(ticker => _favoriteProducts.Contains(ticker.Product) || held.Contains(ticker.Product)),
             "Hausses" => source.Where(ticker => ticker.Change24hFraction > 0).OrderByDescending(ticker => ticker.Change24hFraction),
             "Baisses" => source.Where(ticker => ticker.Change24hFraction < 0).OrderBy(ticker => ticker.Change24hFraction),
@@ -535,6 +536,11 @@ public sealed partial class MainForm
                 StanceColor(verdict.Stance),
                 IsTraditional(ticker.Product) ? $"{AssetDisplayName(ticker.Product)}  •  {AssetMarketState(ticker.Product)}" : "");
         }).ToList();
+        _marketList.EmptyText = _assetClassFilter == AssetClass.Crypto
+            ? _tickers.Count == 0 ? "Chargement des marchés Coinbase en euros…" : "Aucun marché ne correspond à ce filtre."
+            : _lastAssetCatalogRefresh == default
+                ? $"Chargement des cours {TraditionalMarkets.ClassLabel(_assetClassFilter).ToLowerInvariant()} (Yahoo Finance)…"
+                : "Aucun marché ne correspond à ce filtre.";
         _marketList.SetRows(rows);
         if (_marketStatus is not null && _assetClassFilter != AssetClass.Crypto)
         {

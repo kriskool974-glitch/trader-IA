@@ -133,11 +133,11 @@ public sealed partial class MainForm
     {
         var cards = new List<CardListControl.Card>
         {
-            new("🎓", "AGENTS QUI APPRENNENT", _agentLearning.CoachSummary(), Muted,
+            new("IA", "AGENTS QUI APPRENNENT", _agentLearning.CoachSummary(), Muted,
                 $"{_agentLearning.PendingCount} avis", Gold, "vérifiés 30 min après", "coach")
         };
         cards.AddRange(_agentLearning.Records().Select(record => new CardListControl.Card(
-            "🤖",
+            "IA",
             record.Agent,
             record.Judged == 0
                 ? "Pas encore noté : ses avis seront vérifiés au fil de l'eau."
@@ -328,7 +328,7 @@ public sealed partial class MainForm
 
     private static List<CardListControl.Card> AgentCards(AgentVerdict verdict) =>
         verdict.Opinions.Select(opinion => new CardListControl.Card(
-            "🤖",
+            "IA",
             opinion.Agent,
             opinion.Reason,
             StanceColor(opinion.Stance),
@@ -356,7 +356,7 @@ public sealed partial class MainForm
         var tabs = new FlowLayoutPanel { Dock = DockStyle.Fill, BackColor = Background, WrapContents = false, Padding = new Padding(0, 6, 0, 0) };
         foreach (var tab in new[] { "Réel", "Démo", "Agents IA" })
         {
-            var button = CreateButton(tab == "Réel" ? "Compte réel 🔒" : tab == "Démo" ? "Compte démo" : "Compte agents IA", tab == _accountTab);
+            var button = CreateButton(tab == "Réel" ? "Compte réel (verrouillé)" : tab == "Démo" ? "Compte démo" : "Compte agents IA", tab == _accountTab);
             button.Height = 38;
             button.Margin = new Padding(0, 0, 10, 0);
             button.Click += (_, _) =>
@@ -525,7 +525,7 @@ public sealed partial class MainForm
     {
         var cards = new List<CardListControl.Card>
         {
-            new("📋", "BULLETIN DES AGENTS",
+            new("IA", "BULLETIN DES AGENTS",
                 scorecard.Trades == 0
                     ? "Aucun trade terminé pour l'instant."
                     : $"{scorecard.Trades} trades • réussite {scorecard.WinRate:P0} • gain moyen {FormatProfitLoss(scorecard.AverageWin)} • " +

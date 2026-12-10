@@ -424,7 +424,7 @@ public sealed partial class MainForm : Form
             _riskSettings,
             (double)_recommendedOrderAmount.Value,
             _rotationGovernance);
-        Text = "GoldenEye24 — Assistant intelligent d’analyse et de simulation crypto";
+        Text = "Trader IA — crypto, actions, ETF, matières premières • agents IA • argent fictif";
         Width = 1660;
         Height = 1000;
         MinimumSize = new Size(1180, 760);

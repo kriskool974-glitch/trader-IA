@@ -253,7 +253,7 @@ public sealed partial class MainForm
         {
             Dock = DockStyle.Top,
             Height = 78,
-            Text = "◉  GoldenEye24\n     Bouclier Sentinelle",
+            Text = "◉  Trader IA\n     GoldenEye24 • agents IA",
             ForeColor = Foreground,
             Font = new Font("Segoe UI Semibold", 14, FontStyle.Bold),
             Padding = new Padding(4, 4, 0, 0)
