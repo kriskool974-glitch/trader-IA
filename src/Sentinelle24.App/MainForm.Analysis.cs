@@ -106,7 +106,7 @@ public sealed partial class MainForm
             var refreshedResults = technicalResults.Select(result =>
                 engine.ApplyConsensus(
                     result,
-                    _consensusSnapshot.Markets.GetValueOrDefault(result.Product),
+                    ConsensusFor(result.Product),
                     _learning.ActiveModel)).ToList();
 
             _technicalLatest.Clear();
@@ -159,6 +159,11 @@ public sealed partial class MainForm
     }
 
     private DateTimeOffset _lastAnalysisStarted;
+
+    /// <summary>Consensus multi-source d'un marché ; les paires USDC utilisent celui de la même crypto en euros.</summary>
+    private MarketConsensus? ConsensusFor(string product) =>
+        _consensusSnapshot.Markets.GetValueOrDefault(product) ??
+        _consensusSnapshot.Markets.GetValueOrDefault(product.Split('-')[0] + "-EUR");
     // Marchés USDC ajoutés au dernier scan (prix convertis en euros, jamais achetés automatiquement).
     private int _lastUsdcConverted;
 
@@ -200,7 +205,10 @@ public sealed partial class MainForm
     private void DisplayResults()
     {
         var ordered = DecisionPolicy.Rank(_latest).ToList();
-        var quick = ordered.Where(result => result.IsValid).Take(15).ToList();
+        // Top 15 : les marchés en euros d'abord ; les cryptos cotées en USDC complètent la liste.
+        var quick = ordered.Where(result => result.IsValid)
+            .OrderBy(result => DecisionPolicy.IsUsdcOnly(result.Product))
+            .Take(15).ToList();
         var selected = DecisionPolicy.SelectForDisplay(ordered, 5);
 
         _quickDecisions.Clear();

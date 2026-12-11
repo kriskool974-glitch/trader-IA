@@ -67,7 +67,7 @@ public static class DecisionPolicy
         product.EndsWith("-USDC", StringComparison.OrdinalIgnoreCase);
 
     public static bool IsValidated(AnalysisResult result) =>
-        result.IsValid && result.ForecastReady &&
+        !IsUsdcOnly(result.Product) && result.IsValid && result.ForecastReady &&
         result.SourceCount >= MultiSourceMarketClient.MinimumSourcesForForecast &&
         result.VenueSourceCount >= MultiSourceMarketClient.MinimumVenueSourcesForForecast &&
         result.Signal == "HAUSSE" &&
@@ -80,7 +80,7 @@ public static class DecisionPolicy
         LearnedScorePolicy.Passes(result, LearnedScorePolicy.ValidatedLift);
 
     public static bool IsPrudent(AnalysisResult result) =>
-        result.IsValid && result.ForecastReady && !IsValidated(result) &&
+        !IsUsdcOnly(result.Product) && result.IsValid && result.ForecastReady && !IsValidated(result) &&
         result.SourceCount >= MultiSourceMarketClient.MinimumSourcesForForecast &&
         result.VenueSourceCount >= MultiSourceMarketClient.MinimumVenueSourcesForForecast &&
         result.Signal is "HAUSSE" or "NEUTRE" &&

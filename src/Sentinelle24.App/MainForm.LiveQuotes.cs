@@ -109,7 +109,8 @@ public sealed partial class MainForm
             _latest.AddRange(_technicalLatest.Select(result =>
                 engine.ApplyConsensus(
                     result,
-                    snapshot.Markets.GetValueOrDefault(result.Product),
+                    snapshot.Markets.GetValueOrDefault(result.Product) ??
+                    snapshot.Markets.GetValueOrDefault(result.Product.Split('-')[0] + "-EUR"),
                     _learning.ActiveModel)));
             _learning.Capture(_latest, _quotes, DateTimeOffset.UtcNow, MaximumQuoteAge);
             SaveLearningState();

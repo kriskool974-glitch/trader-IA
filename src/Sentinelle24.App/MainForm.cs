@@ -137,16 +137,19 @@ public sealed partial class MainForm : Form
     };
     private readonly CheckBox _feeAwareEnabled = new()
     {
-        AutoSize = true,
+        AutoSize = false,
+        Width = 370,
+        Height = 44,
         Checked = true,
-        Text = "Mode frais réduits : achats par ordre limite (maker), take profit limite, détention minimale 2 h, " +
-               "entrée seulement si le gain attendu dépasse les frais",
+        Text = "Mode frais réduits : achats en ordre limite, détention 2 h minimum, entrée seulement si le gain dépasse les frais",
         ForeColor = Color.FromArgb(120, 220, 150),
         BackColor = PanelColor
     };
     private readonly CheckBox _continuousRotationEnabled = new()
     {
-        AutoSize = true,
+        AutoSize = false,
+        Width = 370,
+        Height = 44,
         Checked = false,
         Text = "Rotation intelligente : réagir au premier recul, après contrôle des coûts",
         ForeColor = Warning,

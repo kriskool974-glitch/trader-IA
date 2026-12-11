@@ -86,7 +86,7 @@ public sealed partial class MainForm
         var agents = _agentTradingEnabled
             ? $"Agents : {(_agentProfile == AgentTraderSettings.ActiveProfile ? "actif" : "prudent")}"
             : "Agents : arrêt";
-        _topBarStatus.Text = $"{quotes}   •   Argent fictif   •   {ControlModeLabel(_controlMode)}   •   {pilot}   •   {agents}";
+        _topBarStatus.Text = $"{quotes}  •  Argent fictif  •  {pilot}  •  {agents}";
         _topBarStatus.ForeColor = _emergencyActive ? Negative : _lastQuoteRefresh == default ? Warning : Positive;
     }
 
@@ -207,14 +207,14 @@ public sealed partial class MainForm
         var grid = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 1000,
+            Height = 1090,
             ColumnCount = 3,
             RowCount = 2,
             BackColor = Background
         };
         for (var index = 0; index < 3; index++) grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3f));
         grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 470));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 500));
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 600));
 
         // 1. Mes ordres fictifs
         var orders = SettingsColumn();
@@ -346,7 +346,7 @@ public sealed partial class MainForm
         Dock = DockStyle.Fill,
         FlowDirection = FlowDirection.TopDown,
         WrapContents = false,
-        AutoScroll = true,
+        AutoScroll = false,
         Padding = new Padding(16, 10, 10, 10),
         BackColor = PanelColor
     };

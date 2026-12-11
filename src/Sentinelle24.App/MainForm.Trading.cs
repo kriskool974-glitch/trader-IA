@@ -75,6 +75,38 @@ public sealed partial class MainForm
 
     // ---------------------------------------------------------------- données
 
+    private bool _historySeeded;
+
+    /// <summary>
+    /// Au démarrage, les agents reçoivent tout de suite 2 h de cours (bougies 1 min) au lieu d'attendre
+    /// que l'historique se remplisse : ils donnent un vrai avis dès l'ouverture de l'appli.
+    /// </summary>
+    private async Task SeedCryptoHistoryAsync(IReadOnlyList<string> products)
+    {
+        foreach (var product in products)
+        {
+            try
+            {
+                if (_priceHistory.TryGetValue(product, out var existing) && existing.Count >= 60) continue;
+                var candles = await _tradingClient.GetCandlesAsync(product, 60, 120, _lifetimeCts.Token);
+                if (candles.Count < 10) continue;
+                var live = _priceHistory.TryGetValue(product, out var current) ? current.ToList() : new List<double>();
+                var seeded = candles.Select(candle => candle.Close).Where(close => close > 0).Concat(live).TakeLast(MaximumPriceHistory).ToList();
+                _priceHistory[product] = seeded;
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception exception)
+            {
+                AppLog.Write(exception, $"Historique de départ des agents {product}");
+            }
+        }
+        if (_currentPageIndex == AdvicePageIndex) RefreshAdviceList();
+        RefreshMarketList();
+    }
+
     private async Task RefreshTickersAsync(bool force)
     {
         if (_tickerRefreshRunning) return;
@@ -94,6 +126,11 @@ public sealed partial class MainForm
                 RecordPrice(ticker.Product, ticker.Price);
             }
             HandleMarketMoves(moves);
+            if (!_historySeeded)
+            {
+                _historySeeded = true;
+                _ = SeedCryptoHistoryAsync(tickers.Select(ticker => ticker.Product).ToList());
+            }
             RefreshMarketList();
             if (_currentPageIndex == AdvicePageIndex) RefreshAdviceList();
             RefreshMonitorGrids();
