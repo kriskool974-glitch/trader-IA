@@ -354,7 +354,8 @@ public sealed record AgentTraderSettings(
     /// <summary>
     /// Stop et objectif d'une nouvelle position. Le stop s'adapte à l'agitation du marché
     /// (<paramref name="dailyVolatility"/> = écart-type des variations journalières) et ne descend
-    /// jamais sous <see cref="StopFraction"/> ; l'objectif vaut au moins 2 fois le stop, frais compris.
+    /// jamais sous <see cref="StopFraction"/> ; l'objectif est fixé pour que le gain net (frais déduits) vaille
+    /// au moins 2 fois la perte nette au stop (frais compris) : objectif ≥ 2 × (stop + frais) + frais.
     /// </summary>
     public (double Stop, double Target) ProtectionFor(double? dailyVolatility, double roundTripCost)
     {
@@ -363,7 +364,8 @@ public sealed record AgentTraderSettings(
             stop = Math.Max(stop, VolatilityStopMultiple * volatility);
         stop = Math.Min(stop, Math.Max(StopFraction, MaximumStopFraction));
         var cost = double.IsFinite(roundTripCost) && roundTripCost > 0 ? roundTripCost : 0;
-        var target = Math.Max(TargetFraction, 2 * stop + cost);
+        // Gain net à l'objectif (objectif − frais) ≥ 2 × perte nette au stop (stop + frais).
+        var target = Math.Max(TargetFraction, 2 * (stop + cost) + cost);
         return (stop, target);
     }
 
@@ -373,7 +375,7 @@ public sealed record AgentTraderSettings(
     /// <summary>
     /// Mode actif (argent fictif) : entrée dès 30 % de conviction, achat ou vente à découvert.
     /// Depuis la 2.5 : stop d'au moins 2,5 % adapté à l'agitation du marché (les stops de 1,2 %
-    /// étaient coupés par le simple bruit, frais ~1 %), objectif ≥ 2 × stop + frais, 4 positions,
+    /// étaient coupés par le simple bruit, frais ~1 %), objectif ≥ 2 × (stop + frais) + frais, 4 positions,
     /// 1 h de pause par marché et 2 h de détention minimum avant une sortie sur changement d'avis.
     /// </summary>
     public static AgentTraderSettings Active { get; } = new(

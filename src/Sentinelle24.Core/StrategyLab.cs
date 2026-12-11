@@ -197,18 +197,53 @@ public static class StrategyLab
         return 0;
     }
 
-    public static int[] DailyTrendRule(IReadOnlyList<Candle> dailyCandles, bool allowShort)
+    public static int[] DailyTrendRule(IReadOnlyList<Candle> dailyCandles, bool allowShort) =>
+        DailyTrendRule(dailyCandles, allowShort, 20, 50);
+
+    public static int[] DailyTrendRule(IReadOnlyList<Candle> dailyCandles, bool allowShort, int fastPeriod, int slowPeriod)
     {
         var closes = dailyCandles.Select(c => c.Close).ToArray();
-        var fast = Indicators.Ema(closes, 20);
-        var slow = Indicators.Ema(closes, 50);
+        var fast = Indicators.Ema(closes, fastPeriod);
+        var slow = Indicators.Ema(closes, slowPeriod);
         var wanted = new int[dailyCandles.Count];
-        for (var i = 60; i < dailyCandles.Count; i++)
+        for (var i = Math.Max(60, slowPeriod + 10); i < dailyCandles.Count; i++)
         {
             if (fast[i] > slow[i] && closes[i] > fast[i]) wanted[i] = 1;
             else if (allowShort && fast[i] < slow[i] && closes[i] < fast[i]) wanted[i] = -1;
         }
         return wanted;
+    }
+
+    /// <summary>Couples de moyennes testés par la validation glissante.</summary>
+    public static IReadOnlyList<(int Fast, int Slow)> WalkForwardGrid { get; } =
+        new[] { (10, 30), (20, 50), (30, 100) };
+
+    /// <summary>
+    /// Validation glissante (walk-forward) de la tendance de fond journalière, avec les frais du comptant :
+    /// sur chaque fenêtre de <paramref name="trainDays"/> jours on choisit le meilleur couple de moyennes,
+    /// puis on l'applique SANS le revoir aux <paramref name="testDays"/> jours suivants, et on avance.
+    /// Seules ces périodes de test, jamais vues au moment du choix, produisent des trades : c'est une
+    /// mesure honnête de ce que la règle aurait donné en vrai. Avant la première fenêtre, on reste à plat.
+    /// </summary>
+    public static LabResult WalkForwardDailyTrend(string product, IReadOnlyList<Candle> daily, LabCosts costs,
+        bool allowShort, int trainDays = 365, int testDays = 90)
+    {
+        if (trainDays < 120 || testDays < 10) throw new ArgumentOutOfRangeException(nameof(trainDays));
+        var signals = WalkForwardGrid.ToDictionary(pair => pair, pair => DailyTrendRule(daily, allowShort, pair.Fast, pair.Slow));
+        var wanted = new int[daily.Count];
+        for (var testStart = trainDays; testStart < daily.Count; testStart += testDays)
+        {
+            var train = daily.Skip(testStart - trainDays).Take(trainDays + 1).ToList();
+            var best = WalkForwardGrid
+                .Select(pair => (Pair: pair, Result: Simulate("choix", product, train,
+                    signals[pair].Skip(testStart - trainDays).Take(trainDays + 1).ToArray(), costs)))
+                .OrderByDescending(item => item.Result.NetReturn)
+                .First().Pair;
+            var end = Math.Min(daily.Count, testStart + testDays);
+            for (var i = testStart; i < end; i++) wanted[i] = signals[best][i];
+        }
+        var label = allowShort ? "Validation glissante tendance de fond achat+vente" : "Validation glissante tendance de fond achat seul";
+        return Simulate($"{label} (24 h)", product, daily, wanted, costs);
     }
 
     /// <summary>Toutes les règles, en 1 h et en 4 h.</summary>
@@ -227,6 +262,11 @@ public static class StrategyLab
         {
             results.Add(Simulate("Tendance de fond 20/50 (24 h)", product, daily, DailyTrendRule(daily, false), costs));
             results.Add(Simulate("Tendance de fond 20/50 achat+vente (24 h)", product, daily, DailyTrendRule(daily, true), costs));
+            if (daily.Count >= 365 + 60)
+            {
+                results.Add(WalkForwardDailyTrend(product, daily, costs, false));
+                results.Add(WalkForwardDailyTrend(product, daily, costs, true));
+            }
         }
         return results;
     }

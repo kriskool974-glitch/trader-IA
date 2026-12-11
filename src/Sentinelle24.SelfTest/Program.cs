@@ -1030,6 +1030,26 @@ using (var coinbaseConsensus = JsonDocument.Parse(
     Check(a26Reloaded.TryRestore(a26Learn.Export()) && a26Reloaded.Export().Pending.Any(p => p.Horizon == TimeSpan.FromHours(24)),
         "Notation : l'horizon de 24 h est conservé à la fermeture de l'appli");
 }
+// --- Trader IA 2.7 (audit Gemini) : objectif net ≥ 2 × perte nette, validation glissante frais du comptant ---
+{
+    var g27Plan = AgentTraderSettings.Active.ProtectionFor(0.01, 0.013);
+    var g27NetGain = g27Plan.Target - 0.013;
+    var g27NetLoss = g27Plan.Stop + 0.013;
+    Check(Math.Abs(g27Plan.Stop - 0.025) < 1e-12 && g27NetGain >= 2 * g27NetLoss - 1e-12 && Math.Abs(g27Plan.Target - 0.089) < 1e-9,
+        "Objectif : gain net à l'objectif ≥ 2 × perte nette au stop, frais du comptant compris (stop 2,5 % → objectif 8,9 %)");
+
+    var g27Daily = Enumerable.Range(0, 700).Select(i =>
+    {
+        var close = 100 * Math.Pow(1.002, i) * (1 + 0.01 * Math.Sin(i / 9.0));
+        return new Candle(1_700_000_000L + i * 86_400L, close * 0.99, close * 1.01, close, close, 1);
+    }).ToList();
+    var g27Wf = StrategyLab.WalkForwardDailyTrend("TEST", g27Daily, LabCosts.Taker, false);
+    Check(g27Wf.Trades >= 1 && g27Wf.Exposure <= (700 - 365) / 699.0 + 1e-9 && g27Wf.FirstHalfReturn <= 0.001 &&
+          StrategyLab.RunAll("TEST", g27Daily.SelectMany(d => Enumerable.Range(0, 24).Select(h =>
+              new Candle(d.UnixTime + h * 3600L, d.Low, d.High, d.Open, d.Close, 1))).ToList(), LabCosts.Taker)
+              .Any(r => r.Strategy.StartsWith("Validation glissante", StringComparison.Ordinal)),
+        "Labo : validation glissante (choix sur 1 an, test sur les 90 jours suivants), aucun trade avant la 1re fenêtre");
+}
 // --- Étape 4 : barrière réelle Coinbase (verrouillée), signature JWT, bulletin des agents ---
 {
     var gateNow = new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero);

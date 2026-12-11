@@ -252,7 +252,7 @@ public sealed partial class MainForm
         var agentNote = SettingsNote(
             $"Mise {_agentTraderSettings.MarginPerTrade:0} € • levier x{_agentTraderSettings.Leverage:0} • " +
             (_agentTraderSettings.VolatilityStopMultiple > 0
-                ? $"stop selon l'agitation (au moins {_agentTraderSettings.StopFraction:P1})\nobjectif ≥ 2 × stop + frais • garde {_agentTraderSettings.EffectiveMinimumHold.TotalHours:0} h minimum\n"
+                ? $"stop selon l'agitation (au moins {_agentTraderSettings.StopFraction:P1})\nobjectif : gain net ≥ 2 × la perte au stop, frais compris • garde {_agentTraderSettings.EffectiveMinimumHold.TotalHours:0} h minimum\n"
                 : $"stop {_agentTraderSettings.StopFraction:P1} • objectif {_agentTraderSettings.TargetFraction:P1}\n") +
             $"{_agentTraderSettings.MaximumPositions} positions max • argent fictif.\nLes agents qui se trompent sont mis en pause (voir Équipe IA).");
         agentNote.Height = 110;
