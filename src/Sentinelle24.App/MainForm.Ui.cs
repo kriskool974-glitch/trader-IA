@@ -317,7 +317,7 @@ public sealed partial class MainForm
             {
                 _simpleMoreLabel = new Label
                 {
-                    Text = "POUR ALLER PLUS LOIN",
+                    Text = "PLUS D'OUTILS",
                     AutoSize = false,
                     Width = 160,
                     Height = 34,

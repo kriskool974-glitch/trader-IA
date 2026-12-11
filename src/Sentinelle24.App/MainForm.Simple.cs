@@ -66,7 +66,7 @@ public sealed partial class MainForm
         if (verdicts.Count == 0)
             return ("Les agents étudient les marchés…", "Le premier avis arrive dans une minute environ." + fictitious, Gold);
         return ("Conseil des agents : ATTENDRE",
-            $"Aucun marché n'est assez sûr pour l'instant. {positions} Ne rien faire est aussi une bonne décision.", Gold);
+            $"Aucun marché n'est assez sûr pour l'instant. {positions}", Gold);
     }
 
     private Control BuildWhatToDoCard()
@@ -168,7 +168,7 @@ public sealed partial class MainForm
         "• 24/7 : les marchés qu'on peut acheter maintenant (les cryptos sont ouvertes jour et nuit).\n" +
         "• Mini-contrats : de petits contrats sur les indices, l'or ou le pétrole.\n\n" +
         "POUR ALLER PLUS LOIN\n\n" +
-        "Top 15, Mode rapide, Équipe IA, Moniteur IA, Comptes et Paramètres sont en bas du menu. Tu n'en as pas besoin pour commencer.\n" +
+        "Top 15, Mode rapide, Équipe IA, Moniteur IA, Comptes et Paramètres sont en bas du menu, sous « Plus d'outils ». Tu n'en as pas besoin pour commencer.\n" +
         "Passe la souris sur un bouton du menu pour savoir à quoi il sert.\n\n" +
         "SÉCURITÉ\n\n" +
         "Aucun ordre réel n'est envoyé : le compte réel reste verrouillé tant que tu ne le décides pas. Un avis des agents n'est jamais une garantie.";

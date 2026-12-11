@@ -66,7 +66,7 @@ public sealed partial class MainForm
         if (depth is not null)
         {
             var sentiment = BookSentiment.FromDepth(depth);
-            lines.Add($"En ce moment : {sentiment.BuyerShare:P0} d'acheteurs, {sentiment.SellerShare:P0} de vendeurs");
+            lines.Add($"En ce moment : {sentiment.BuyerShare:P0} acheteurs, {sentiment.SellerShare:P0} vendeurs");
         }
         lines.Add($"Ouvert : {TradingHours(product)}");
         if (IsTraditional(product)) lines.Add("État : " + AssetMarketState(product));
