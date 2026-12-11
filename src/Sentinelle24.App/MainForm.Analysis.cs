@@ -142,7 +142,7 @@ public sealed partial class MainForm
     private int _lastUniverseCount;
     private string AnalysedMetric => $"{_latest.Count} / {(_lastUniverseCount > 0 ? _lastUniverseCount : (int)_scanProducts.Value)}";
     // Positions du pilote (comptant) et des agents IA (compte à levier séparé), toutes fictives.
-    private string PositionsMetric => $"{_portfolio.Positions.Count}/5 • IA {_agentBook.Positions.Count}";
+    private string PositionsMetric => $"{_portfolio.Positions.Count + _demoLeverage.Positions.Count} • {_agentBook.Positions.Count}";
     private bool _quietAnalysis;
     private static readonly TimeSpan BackgroundAnalysisInterval = TimeSpan.FromMinutes(15);
 

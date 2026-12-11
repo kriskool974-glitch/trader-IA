@@ -51,22 +51,22 @@ public sealed partial class MainForm
             .FirstOrDefault();
         string positions = held.Count == 0
             ? "Tu n'as aucune position ouverte."
-            : $"Tu as {held.Count} position(s) ouverte(s), résultat {FormatProfitLoss(_portfolio.TotalProfitLoss)}.";
-        const string fictitious = " Tout est en argent fictif : aucun vrai euro n'est engagé.";
+            : $"Tu as {held.Count} position(s) ouverte(s).";
+        const string fictitious = " Argent fictif.";
         if (sellHeld.Key is not null)
-            return ($"Les agents conseillent de VENDRE {ShortName(sellHeld.Key)} (que tu possèdes).",
-                positions + fictitious + " Ouvre « Mes positions » pour vendre.", Negative);
+            return ($"Conseil des agents : VENDRE {AssetDisplayName(sellHeld.Key)}",
+                "Tu possèdes ce marché et les agents pensent qu'il va baisser. Ouvre « Mes positions » pour vendre." + fictitious, Negative);
         var bestBuy = verdicts
             .Where(pair => pair.Value.Final.Stance == AgentStance.Buy)
             .OrderByDescending(pair => pair.Value.FinalScore)
             .FirstOrDefault();
         if (bestBuy.Key is not null)
-            return ($"Les agents conseillent d'ACHETER {AssetDisplayName(bestBuy.Key)} (confiance {bestBuy.Value.FinalScore:P0}).",
-                positions + fictitious + " Ouvre « Conseil IA » pour voir pourquoi.", Positive);
+            return ($"Conseil des agents : ACHETER {AssetDisplayName(bestBuy.Key)}",
+                $"Confiance {bestBuy.Value.FinalScore:P0}. {positions} « Voir le conseil » explique pourquoi." + fictitious, Positive);
         if (verdicts.Count == 0)
             return ("Les agents étudient les marchés…", "Le premier avis arrive dans une minute environ." + fictitious, Gold);
-        return ("Les agents conseillent d'ATTENDRE : aucun marché n'est assez sûr pour l'instant.",
-            positions + fictitious + " Ne rien faire est aussi une bonne décision.", Gold);
+        return ("Conseil des agents : ATTENDRE",
+            $"Aucun marché n'est assez sûr pour l'instant. {positions} Ne rien faire est aussi une bonne décision.", Gold);
     }
 
     private Control BuildWhatToDoCard()

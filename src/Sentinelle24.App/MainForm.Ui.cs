@@ -319,7 +319,7 @@ public sealed partial class MainForm
                 {
                     Text = "POUR ALLER PLUS LOIN",
                     AutoSize = false,
-                    Width = 190,
+                    Width = 160,
                     Height = 34,
                     ForeColor = Muted,
                     Font = new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold),
@@ -500,7 +500,7 @@ public sealed partial class MainForm
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, _guideSeen ? 0 : 150));
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 120));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 220));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 190));
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 230));
         if (!_guideSeen) body.Controls.Add(BuildWelcomeGuide(), 0, 0);
@@ -510,7 +510,7 @@ public sealed partial class MainForm
         for (var index = 0; index < 3; index++) metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3f));
         metrics.Controls.Add(CreateMetric("capital", "MON ARGENT FICTIF", FormatMoney(_portfolio.TotalValue), Gold), 0, 0);
         metrics.Controls.Add(CreateMetric("session", "GAIN / PERTE", FormatProfitLoss(_portfolio.TotalProfitLoss), _portfolio.TotalProfitLoss < 0 ? Negative : Positive), 1, 0);
-        metrics.Controls.Add(CreateMetric("positions", "POSITIONS : MOI • AGENTS IA", PositionsMetric, Foreground), 2, 0);
+        metrics.Controls.Add(CreateMetric("positions", "MES POSITIONS • CELLES DES AGENTS", PositionsMetric, Foreground), 2, 0);
         body.Controls.Add(metrics, 0, 2);
 
         var statusCard = CreateCard();
@@ -570,7 +570,7 @@ public sealed partial class MainForm
         var costs = _portfolio.Costs;
         var fees = _feeAwareEnabled.Checked ? costs.MakerEntryRoundTripRate : costs.RoundTripRate;
         _simpleHomeStatus.Text =
-            pilot + "\n\n" + AgentHomeLine() + "\n\n" + prices + "\n" +
+            pilot + "\n" + AgentHomeLine().Split('\n')[0] + "\n" + prices + "\n" +
             "Tout se passe en argent fictif : aucun vrai euro n'est engagé.\n" +
             $"Frais simulés : environ {fees:P1} pour un achat puis une revente.";
         UpdateWhatToDo();
