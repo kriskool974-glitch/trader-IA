@@ -8,8 +8,8 @@ $output = Join-Path $projectRoot 'installateur_final'
 New-Item -ItemType Directory -Path $output -Force | Out-Null
 Push-Location (Join-Path $projectRoot 'installer')
 try {
-    # -sval : pas de validation ICE (fichiers par utilisateur sans clé de registre par fichier, voulu).
-    & $wix build 'TraderIA.wxs' -arch x64 -culture fr-FR -sval -o (Join-Path $output 'TraderIA_1.1.0.msi')
+    # Pas de validation ICE à la construction (wix build ne la lance pas).
+    & $wix build 'TraderIA.wxs' -arch x64 -culture fr-FR -o (Join-Path $output 'TraderIA_1.1.0.msi')
     if ($LASTEXITCODE -ne 0) { throw "Échec de WiX ($LASTEXITCODE)." }
 }
 finally { Pop-Location }
