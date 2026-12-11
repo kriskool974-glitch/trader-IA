@@ -159,6 +159,26 @@ public sealed class YahooChartClient : IDisposable
         }
     }
 
+    /// <summary>Clôtures journalières sur 6 mois (devise de cotation) pour l'agent tendance de fond.</summary>
+    public async Task<IReadOnlyList<double>> GetDailyClosesAsync(string symbol, CancellationToken token)
+    {
+        if (_disposed) throw new ObjectDisposedException(nameof(YahooChartClient));
+        await _gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            using var response = await _http.GetAsync(
+                Uri.EscapeDataString(symbol) + "?range=6mo&interval=1d", token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode) return Array.Empty<double>();
+            var text = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+            using var document = JsonDocument.Parse(text);
+            return ParseChart(document.RootElement)?.Closes ?? (IReadOnlyList<double>)Array.Empty<double>();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <summary>Instantané en euros. Retourne null si le cours ou le taux de change manque.</summary>
     public static AssetSnapshot? ToSnapshot(TraditionalAsset asset, ChartData chart, double eurUsd, DateTimeOffset now)
     {

@@ -117,50 +117,56 @@ public static class StrategyLab
         return wanted;
     }
 
-    /// <summary>Rejoue une position voulue : exécution à l'ouverture de la bougie suivante.</summary>
-    public static LabResult Simulate(string strategy, string product, IReadOnlyList<Candle> candles, bool[] wanted, LabCosts costs)
+    /// <summary>Rejoue une position voulue (investi ou non) : exécution à l'ouverture de la bougie suivante.</summary>
+    public static LabResult Simulate(string strategy, string product, IReadOnlyList<Candle> candles, bool[] wanted, LabCosts costs) =>
+        Simulate(strategy, product, candles, wanted.Select(w => w ? 1 : 0).ToArray(), costs);
+
+    /// <summary>
+    /// Rejoue une position voulue : +1 acheteur, −1 vendeur à découvert (compte Démo à levier x1),
+    /// 0 à plat. Exécution à l'ouverture de la bougie suivante, frais et glissement à chaque côté.
+    /// </summary>
+    public static LabResult Simulate(string strategy, string product, IReadOnlyList<Candle> candles, int[] wanted, LabCosts costs)
     {
         if (candles.Count < 3) throw new ArgumentException("Historique insuffisant.", nameof(candles));
         var equity = 1.0;
         var peak = 1.0;
         var drawdown = 0.0;
         var trades = new List<double>();
-        var invested = false;
+        var side = 0;
         var entryPrice = 0.0;
         var exposed = 0;
         var half = candles.Count / 2;
         var equityAtHalf = 1.0;
+        double Mark(double price) => side == 0 ? equity : equity * (1 + side * (price / entryPrice - 1));
+        void Close(double price)
+        {
+            var exit = price * (1 - side * costs.SlippageRate);
+            var move = side * (exit / entryPrice - 1);
+            var before = equity / (1 - costs.EntryRate);
+            equity *= (1 + move) * (1 - costs.ExitRate);
+            trades.Add(equity / before - 1);
+            side = 0;
+        }
         for (var i = 1; i < candles.Count; i++)
         {
-            if (i == half) equityAtHalf = invested ? equity * candles[i].Open / entryPrice : equity;
-            var want = wanted[i - 1];
-            if (want && !invested)
+            if (i == half) equityAtHalf = Mark(candles[i].Open);
+            var want = Math.Sign(wanted[i - 1]);
+            if (want != side)
             {
-                invested = true;
-                entryPrice = candles[i].Open * (1 + costs.SlippageRate);
-                equity *= 1 - costs.EntryRate;
+                if (side != 0) Close(candles[i].Open);
+                if (want != 0)
+                {
+                    side = want;
+                    entryPrice = candles[i].Open * (1 + want * costs.SlippageRate);
+                    equity *= 1 - costs.EntryRate;
+                }
             }
-            else if (!want && invested)
-            {
-                invested = false;
-                var exit = candles[i].Open * (1 - costs.SlippageRate);
-                var gross = exit / entryPrice;
-                var before = equity;
-                equity *= gross * (1 - costs.ExitRate);
-                trades.Add(equity / (before / (1 - costs.EntryRate)) - 1);
-            }
-            if (invested) exposed++;
-            var mark = invested ? equity * candles[i].Close / entryPrice : equity;
+            if (side != 0) exposed++;
+            var mark = Mark(candles[i].Close);
             peak = Math.Max(peak, mark);
-            drawdown = Math.Max(drawdown, 1 - mark / peak);
+            drawdown = Math.Max(drawdown, 1 - Math.Max(0, mark) / peak);
         }
-        if (invested)
-        {
-            var exit = candles[^1].Close * (1 - costs.SlippageRate);
-            var before = equity;
-            equity *= exit / entryPrice * (1 - costs.ExitRate);
-            trades.Add(equity / (before / (1 - costs.EntryRate)) - 1);
-        }
+        if (side != 0) Close(candles[^1].Close);
         var wins = trades.Where(t => t > 0).Sum();
         var losses = -trades.Where(t => t < 0).Sum();
         return new LabResult(
@@ -175,6 +181,36 @@ public static class StrategyLab
             candles[^1].Close / candles[0].Open - 1);
     }
 
+    /// <summary>
+    /// Tendance de fond en bougies journalières : EMA 20 au-dessus de l'EMA 50 et cours au-dessus
+    /// de l'EMA 20 = acheteur ; l'inverse = vendeur ; sinon à plat. Seule famille de règles restée
+    /// gagnante après frais sur 2 ans (labo du 11/12/2026), sans preuve d'avantage durable.
+    /// </summary>
+    public static int DailyTrendSignal(IReadOnlyList<double> dailyCloses, bool allowShort = true)
+    {
+        if (dailyCloses.Count < 60) return 0;
+        var fast = Indicators.Ema(dailyCloses, 20);
+        var slow = Indicators.Ema(dailyCloses, 50);
+        var last = dailyCloses[^1];
+        if (fast[^1] > slow[^1] && last > fast[^1]) return 1;
+        if (allowShort && fast[^1] < slow[^1] && last < fast[^1]) return -1;
+        return 0;
+    }
+
+    public static int[] DailyTrendRule(IReadOnlyList<Candle> dailyCandles, bool allowShort)
+    {
+        var closes = dailyCandles.Select(c => c.Close).ToArray();
+        var fast = Indicators.Ema(closes, 20);
+        var slow = Indicators.Ema(closes, 50);
+        var wanted = new int[dailyCandles.Count];
+        for (var i = 60; i < dailyCandles.Count; i++)
+        {
+            if (fast[i] > slow[i] && closes[i] > fast[i]) wanted[i] = 1;
+            else if (allowShort && fast[i] < slow[i] && closes[i] < fast[i]) wanted[i] = -1;
+        }
+        return wanted;
+    }
+
     /// <summary>Toutes les règles, en 1 h et en 4 h.</summary>
     public static IReadOnlyList<LabResult> RunAll(string product, IReadOnlyList<Candle> hourly, LabCosts costs)
     {
@@ -185,6 +221,12 @@ public static class StrategyLab
             if (candles.Count < 260) continue;
             foreach (var (name, rule) in Rules)
                 results.Add(Simulate($"{name} ({suffix})", product, candles, rule(candles), costs));
+        }
+        var daily = Aggregate(hourly, 24);
+        if (daily.Count >= 120)
+        {
+            results.Add(Simulate("Tendance de fond 20/50 (24 h)", product, daily, DailyTrendRule(daily, false), costs));
+            results.Add(Simulate("Tendance de fond 20/50 achat+vente (24 h)", product, daily, DailyTrendRule(daily, true), costs));
         }
         return results;
     }

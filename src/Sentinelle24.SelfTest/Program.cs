@@ -741,6 +741,30 @@ using (var coinbaseConsensus = JsonDocument.Parse(
           feeGuard.Stance == AgentStance.Neutral && feeGuard.Summary.Contains("Frais", StringComparison.Ordinal),
         "Agents spécialisés : RSI de survente, climat des marchés, et agent frais qui freine un trade trop petit");
 
+    // --- Agent tendance de fond + laboratoire de stratégies ---
+    var dailyUp = Enumerable.Range(0, 90).Select(index => 100 * Math.Pow(1.01, index)).ToList();
+    var dailyDown = Enumerable.Range(0, 90).Select(index => 100 * Math.Pow(0.99, index)).ToList();
+    var deepUp = AgentCouncil.DeepTrend(new AgentContext("BTC-EUR", rising, null, null, null, Array.Empty<MarketMoveEvent>(), 0, DailyCloses: dailyUp));
+    var deepDown = AgentCouncil.DeepTrend(new AgentContext("BTC-EUR", rising, null, null, null, Array.Empty<MarketMoveEvent>(), 0, DailyCloses: dailyDown));
+    var deepNone = AgentCouncil.DeepTrend(new AgentContext("BTC-EUR", rising, null, null, null, Array.Empty<MarketMoveEvent>(), 0));
+    Check(deepUp.Stance == AgentStance.Buy && deepDown.Stance == AgentStance.Sell && deepNone.Stance == AgentStance.Neutral &&
+          AgentCouncil.DirectionalAgents.Contains(AgentCouncil.DeepTrendAgent),
+        "Agent tendance de fond : journalier haussier → achat, baissier → vente, sans historique → neutre");
+
+    var labStart = 1_700_000_000L;
+    var labUp = Enumerable.Range(0, 400).Select(index =>
+    {
+        var price = 100 * Math.Pow(1.002, index);
+        return new Candle(labStart + index * 3_600L, price * 0.999, price * 1.001, price, price * 1.0005, 1);
+    }).ToList();
+    var always = StrategyLab.Simulate("toujours", "TEST", labUp, Enumerable.Repeat(1, labUp.Count).ToArray(), LabCosts.MakerEntry);
+    var expected = labUp[^1].Close * (1 - 0.0005) / (labUp[1].Open * 1.0005) * (1 - 0.004) * (1 - 0.006) - 1;
+    var shortLoss = StrategyLab.Simulate("vendeur", "TEST", labUp, Enumerable.Repeat(-1, labUp.Count).ToArray(), LabCosts.MakerEntry);
+    var churn = StrategyLab.Simulate("aller-retour", "TEST", labUp, Enumerable.Range(0, labUp.Count).Select(i => i % 2).ToArray(), LabCosts.Taker);
+    Check(always.Trades == 1 && Math.Abs(always.NetReturn - expected) < 1e-9 && shortLoss.NetReturn < 0 &&
+          churn.Trades > 150 && churn.NetReturn < always.NetReturn && !churn.IsRobust,
+        "Laboratoire : frais maker/preneur exacts, vente à découvert perdante en hausse, aller-retours punis par les frais");
+
     var learning = new AgentPerformanceTracker(TimeSpan.FromMinutes(30), 0.005, TimeSpan.FromMinutes(5));
     var learnStart = levNow;
     for (var round = 0; round < 30; round++)

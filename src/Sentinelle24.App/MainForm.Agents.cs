@@ -103,11 +103,54 @@ public sealed partial class MainForm
             _demoLeverage.Positions.FirstOrDefault(position => position.Product.Equals(product, StringComparison.OrdinalIgnoreCase)),
             _portfolio.Positions.FirstOrDefault(position => position.Product.Equals(product, StringComparison.OrdinalIgnoreCase)),
             _portfolio.Costs.RoundTripRate,
-            MarketBreadth());
+            MarketBreadth(),
+            DailyCloses(product));
         var verdict = AgentCouncil.Evaluate(context, _agentLearning.Weights());
         if (quote is not null && quote.Bid > 0 && quote.Ask > 0)
             _agentLearning.Record(product, verdict, (quote.Bid + quote.Ask) / 2, DateTimeOffset.UtcNow);
         return verdict;
+    }
+
+    private readonly Dictionary<string, (IReadOnlyList<double> Closes, DateTimeOffset At)> _dailyCloses =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _dailyLoading = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Clôtures journalières pour l'agent tendance de fond : renvoie le cache (6 h) et lance le
+    /// chargement en arrière-plan s'il manque. Coinbase pour la crypto, Yahoo pour le reste.
+    /// </summary>
+    private IReadOnlyList<double>? DailyCloses(string product)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var cached = _dailyCloses.TryGetValue(product, out var entry) ? entry : default;
+        if ((cached.Closes is null || now - cached.At > TimeSpan.FromHours(6)) && _dailyLoading.Add(product))
+            _ = LoadDailyClosesAsync(product);
+        return cached.Closes;
+    }
+
+    private async Task LoadDailyClosesAsync(string product)
+    {
+        try
+        {
+            IReadOnlyList<double> closes;
+            if (TraditionalMarkets.TryGet(product, out var asset))
+                closes = await _assetClient.GetDailyClosesAsync(asset.Symbol, _lifetimeCts.Token);
+            else
+                closes = (await _tradingClient.GetCandlesAsync(product, 86_400, 120, _lifetimeCts.Token))
+                    .OrderBy(candle => candle.UnixTime).Select(candle => candle.Close).ToList();
+            if (closes.Count >= 60) _dailyCloses[product] = (closes, DateTimeOffset.UtcNow);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            AppLog.Write(exception, "Historique journalier " + product);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            _dailyLoading.Remove(product);
+        }
     }
 
     /// <summary>Part des marchés en euros qui montent sur 24 h (vue d'ensemble pour l'agent marché global).</summary>

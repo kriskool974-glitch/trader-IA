@@ -32,7 +32,8 @@ public sealed record AgentContext(
     LeveragedPosition? LeveragedPosition = null,
     PaperPosition? SpotPosition = null,
     double RoundTripCost = 0.013,
-    double? MarketBreadth = null);
+    double? MarketBreadth = null,
+    IReadOnlyList<double>? DailyCloses = null);
 
 public sealed record AgentVerdict(
     IReadOnlyList<AgentOpinion> Opinions,
@@ -55,10 +56,11 @@ public static class AgentCouncil
     public const string OscillatorAgent = "Agent oscillateurs";
     public const string MarketAgent = "Agent marché global";
     public const string FeeAgent = "Agent frais";
+    public const string DeepTrendAgent = "Agent tendance de fond";
 
     /// <summary>Agents qui donnent une direction (achat / vente). Risque et frais ne font que freiner.</summary>
     public static IReadOnlyList<string> DirectionalAgents { get; } =
-        new[] { TrendAgent, BookAgent, MonitorAgent, ConsensusAgent, OscillatorAgent, MarketAgent };
+        new[] { TrendAgent, BookAgent, MonitorAgent, ConsensusAgent, OscillatorAgent, MarketAgent, DeepTrendAgent };
 
     public static IReadOnlyList<string> AllAgents { get; } =
         DirectionalAgents.Concat(new[] { RiskAgent, FeeAgent }).ToList();
@@ -78,6 +80,7 @@ public static class AgentCouncil
             Consensus(context),
             Oscillator(context),
             Market(context),
+            DeepTrend(context),
             Risk(context),
             Fees(context)
         };
@@ -131,6 +134,30 @@ public static class AgentCouncil
         if (rsi >= 80)
             return new AgentOpinion(OscillatorAgent, AgentStance.Neutral, 0, $"RSI {rsi:0} : surchauffe, éviter d'acheter au plus haut.");
         return new AgentOpinion(OscillatorAgent, AgentStance.Neutral, 0, $"RSI {rsi:0} : zone normale.");
+    }
+
+    /// <summary>
+    /// Tendance de fond en bougies journalières (EMA 20/50). Choisi par l'agent laboratoire : seule
+    /// famille de règles restée gagnante après frais sur 2 ans pour BTC, ETH et SOL (achat + vente),
+    /// sans preuve d'avantage durable. Il donne le sens du courant, pas le moment d'entrer.
+    /// </summary>
+    internal static AgentOpinion DeepTrend(AgentContext context)
+    {
+        var closes = context.DailyCloses?.Where(price => double.IsFinite(price) && price > 0).ToList();
+        if (closes is null || closes.Count < 60)
+            return new AgentOpinion(DeepTrendAgent, AgentStance.Neutral, 0, "Historique journalier pas encore chargé.");
+        var fast = Indicators.Ema(closes, 20)[^1];
+        var slow = Indicators.Ema(closes, 50)[^1];
+        var gap = Math.Abs(fast / slow - 1);
+        var strength = Math.Clamp(0.35 + gap * 5, 0.35, 0.7);
+        return StrategyLab.DailyTrendSignal(closes) switch
+        {
+            1 => new AgentOpinion(DeepTrendAgent, AgentStance.Buy, strength,
+                $"Tendance de fond haussière (journalier : moyenne 20 j au-dessus de 50 j, écart {gap:P1})."),
+            -1 => new AgentOpinion(DeepTrendAgent, AgentStance.Sell, strength,
+                $"Tendance de fond baissière (journalier : moyenne 20 j sous 50 j, écart {gap:P1})."),
+            _ => new AgentOpinion(DeepTrendAgent, AgentStance.Neutral, 0, "Tendance de fond indécise : le cours hésite autour de ses moyennes."),
+        };
     }
 
     /// <summary>Vue d'ensemble : part des marchés en hausse sur 24 h (la marée qui porte tous les bateaux).</summary>
