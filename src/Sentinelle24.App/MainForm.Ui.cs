@@ -465,7 +465,7 @@ public sealed partial class MainForm
         for (var index = 0; index < 3; index++) metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3f));
         metrics.Controls.Add(CreateMetric("capital", "MON ARGENT FICTIF", FormatMoney(_portfolio.TotalValue), Gold), 0, 0);
         metrics.Controls.Add(CreateMetric("session", "GAIN / PERTE", FormatProfitLoss(_portfolio.TotalProfitLoss), _portfolio.TotalProfitLoss < 0 ? Negative : Positive), 1, 0);
-        metrics.Controls.Add(CreateMetric("positions", "POSITIONS OUVERTES", $"{_portfolio.Positions.Count} / 5", Foreground), 2, 0);
+        metrics.Controls.Add(CreateMetric("positions", "POSITIONS PILOTE • AGENTS IA", PositionsMetric, Foreground), 2, 0);
         body.Controls.Add(metrics, 0, 0);
 
         var statusCard = CreateCard();
@@ -614,10 +614,10 @@ public sealed partial class MainForm
         var row = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, BackColor = Background };
         for (var index = 0; index < 5; index++) row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
         row.Controls.Add(CreateMetric("sources", "SOURCES ACTIVES", "0 / 12", Positive), 0, 0);
-        row.Controls.Add(CreateMetric("analyses", "MARCHÉS ANALYSÉS", "0 / 250", Accent), 1, 0);
-        row.Controls.Add(CreateMetric("positions", "POSITIONS FICTIVES", "0 / 5", Foreground), 2, 0);
+        row.Controls.Add(CreateMetric("analyses", "MARCHÉS € ANALYSÉS", AnalysedMetric, Accent), 1, 0);
+        row.Controls.Add(CreateMetric("positions", "POSITIONS PILOTE • IA", PositionsMetric, Foreground), 2, 0);
         row.Controls.Add(CreateMetric("rotations", "ROTATIONS / JOUR", "0 / 3", Warning), 3, 0);
-        row.Controls.Add(CreateMetric("session", "RÉSULTAT NET", "0,00 €", Positive), 4, 0);
+        row.Controls.Add(CreateMetric("session", "RÉSULTAT PILOTE", "0,00 €", Positive), 4, 0);
         return row;
     }
 

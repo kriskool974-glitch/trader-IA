@@ -556,16 +556,16 @@ public sealed partial class MainForm
         var mirrorProtocol = _mirrorProtocol.Status();
         _cockpitMetrics.Text =
             $"Sources actives {sources}/{MultiSourceMarketClient.ConfiguredSourceCount}   •   validation 5+ dont 3 directes   •   " +
-            $"Analyses {_latest.Count}/{(int)_scanProducts.Value}   •   " +
-            $"Positions {_portfolio.Positions.Count}/5   •   Capital {FormatMoney(_portfolio.TotalValue)}   •   " +
+            $"Analyses {AnalysedMetric.Replace(" ", "")} marchés €   •   " +
+            $"Positions pilote {_portfolio.Positions.Count}/5, agents IA {_agentBook.Positions.Count}   •   Capital {FormatMoney(_portfolio.TotalValue)}   •   " +
             $"Résultat {FormatProfitLoss(_portfolio.TotalProfitLoss)}" +
             (_analysisRefreshInProgress ? "   •   MISE À JOUR EN COURS — instantané précédent conservé" : string.Empty);
         SetMetric("sources", $"{sources} / {MultiSourceMarketClient.ConfiguredSourceCount}");
-        SetMetric("analyses", $"{_latest.Count} / {(int)_scanProducts.Value}");
-        SetMetric("visible", $"{_latest.Count} / {(int)_scanProducts.Value}");
+        SetMetric("analyses", AnalysedMetric);
+        SetMetric("visible", AnalysedMetric);
         SetMetric("top", $"{Math.Min(_quickDecisions.Count, 15)} / 15");
         SetMetric("selection", $"{DecisionPolicy.SelectTop(_latest, 5).Count} / 5");
-        SetMetric("positions", $"{_portfolio.Positions.Count} / 5");
+        SetMetric("positions", PositionsMetric);
         SetMetric(
             "rotations",
             _riskSettings.ContinuousRotationOnTickDown

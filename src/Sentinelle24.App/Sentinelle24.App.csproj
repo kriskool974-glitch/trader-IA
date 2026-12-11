@@ -10,10 +10,10 @@
     <AssemblyName>TraderIA</AssemblyName>
     <ApplicationIcon>TraderIA.ico</ApplicationIcon>
     <RootNamespace>Sentinelle24.App</RootNamespace>
-    <Version>1.1.4</Version>
-    <AssemblyVersion>1.1.4.0</AssemblyVersion>
-    <FileVersion>1.1.4.0</FileVersion>
-    <InformationalVersion>1.1.4-trader-ia</InformationalVersion>
+    <Version>1.1.5</Version>
+    <AssemblyVersion>1.1.5.0</AssemblyVersion>
+    <FileVersion>1.1.5.0</FileVersion>
+    <InformationalVersion>1.1.5-trader-ia</InformationalVersion>
     <Product>Trader IA</Product>
     <Description>Trader IA : crypto, actions, ETF et matières premières, agents IA, argent fictif. Les ordres réels restent verrouillés.</Description>
     <Authors>Christophe B.</Authors>

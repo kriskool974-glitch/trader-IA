@@ -28,6 +28,7 @@ public sealed partial class MainForm
                 .ToList();
             if (products.Count == 0)
                 throw new InvalidOperationException("Aucun marché EUR disponible n'a été trouvé.");
+            _lastUniverseCount = products.Count;
 
             _progress.Minimum = 0;
             _progress.Maximum = products.Count;
@@ -137,6 +138,11 @@ public sealed partial class MainForm
     }
 
     private DateTimeOffset _lastAnalysisStarted;
+    // Nombre de marchés Coinbase en euros réellement disponibles au dernier scan (250 n'est qu'un plafond).
+    private int _lastUniverseCount;
+    private string AnalysedMetric => $"{_latest.Count} / {(_lastUniverseCount > 0 ? _lastUniverseCount : (int)_scanProducts.Value)}";
+    // Positions du pilote (comptant) et des agents IA (compte à levier séparé), toutes fictives.
+    private string PositionsMetric => $"{_portfolio.Positions.Count}/5 • IA {_agentBook.Positions.Count}";
     private bool _quietAnalysis;
     private static readonly TimeSpan BackgroundAnalysisInterval = TimeSpan.FromMinutes(15);
 
