@@ -13,7 +13,7 @@ public sealed partial class MainForm
         if (!_androidCompanionEnabled.Checked)
         {
             _companionStatus.Text = "Compagnon Android désactivé. Aucune écoute réseau locale.";
-            _sidebarFooter.Text = "APPAREIL\nWindows local : connecté\nAndroid : lecture seule désactivée\n\nMODE\n" + CurrentModeLabel();
+            UpdateSidebarFooter();
             if (persist) SaveAppState();
             return;
         }
@@ -25,7 +25,7 @@ public sealed partial class MainForm
             _companionServer.Start();
             _companionStatus.Text =
                 "Sur Android, ouvrez cette adresse depuis le même Wi-Fi :\n" + _companionServer.Address;
-            _sidebarFooter.Text = "APPAREIL\nWindows local : connecté\nAndroid : lecture seule prête\n\nMODE\n" + CurrentModeLabel();
+            UpdateSidebarFooter();
         }
         catch (SocketException exception)
         {

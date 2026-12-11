@@ -100,7 +100,7 @@ public sealed class TradeTicketForm : Form
         _quoteProvider = quoteProvider;
         _depthProvider = depthProvider;
 
-        Text = $"GoldenEye24 — Ordre fictif {product}";
+        Text = $"Trader IA — Ordre fictif {product}";
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -785,7 +785,7 @@ public sealed class TradeTicketForm : Form
                     : "Lecture : carnet équilibré.");
         }
         lines.Add("");
-        lines.Add("Stop loss et take profit sont surveillés par GoldenEye24 à chaque actualisation " +
+        lines.Add("Stop loss et take profit sont surveillés par Trader IA à chaque actualisation " +
                   "des cours ; la vente fictive se fait au prix acheteur.");
         _details.Text = string.Join("\n", lines);
     }

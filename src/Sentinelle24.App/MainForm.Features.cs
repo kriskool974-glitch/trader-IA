@@ -158,7 +158,7 @@ public sealed partial class MainForm
             "L’API officielle Revolut X est prévue dans l’architecture, mais le trading réel reste verrouillé. " +
             "Il faudra configurer une clé dédiée, des limites humaines immuables, un test de signature et une validation hors échantillon positive. " +
             "Aucune clé privée ni permission de trading n’est actuellement présente.",
-            "GoldenEye24 — mode réel verrouillé",
+            "Trader IA — mode réel verrouillé",
             MessageBoxButtons.OK,
             MessageBoxIcon.Information);
         clearEmergency.Click += (_, _) => ClearEmergencyWithConfirmation();
@@ -192,7 +192,7 @@ public sealed partial class MainForm
         {
             MessageBox.Show(
                 "Levez d'abord l'arrêt d'urgence depuis l'onglet Sécurité.",
-                "GoldenEye24",
+                "Trader IA",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
             return;
@@ -207,11 +207,7 @@ public sealed partial class MainForm
             ? "Arrêter l’IA autonome"
             : "Démarrer l’IA autonome";
         _modeStatus.Text = CurrentModeLabel();
-        _sidebarFooter.Text =
-            "APPAREIL\nWindows local : connecté\nAndroid : " +
-            (_androidCompanionEnabled.Checked ? "lecture seule prête" : "lecture seule désactivée") +
-            "\n\nMODE\n" +
-            (_autoTrainingEnabled ? "IA autonome — argent fictif" : "IA + humain — argent fictif");
+        UpdateSidebarFooter();
         _trainingLog.Text = _autoTrainingEnabled
             ? "IA autonome fictive active : nouveau scan toutes les 60 secondes, validation dès 5 sources dont 3 marchés directs. " +
               (_riskSettings.ContinuousRotationOnTickDown
@@ -231,7 +227,7 @@ public sealed partial class MainForm
             MessageBox.Show(
                 "Mode réel non armé. Les limites humaines doivent d’abord être enregistrées et verrouillées, " +
                 "la clé Revolut X doit être configurée avec les permissions minimales, et la stratégie doit réussir les contrôles hors échantillon après frais.",
-                "GoldenEye24 — argent réel verrouillé",
+                "Trader IA — argent réel verrouillé",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
             SelectOperatingMode(_currentMode);
@@ -243,8 +239,7 @@ public sealed partial class MainForm
         _analysisTimer.Enabled = _autoTrainingEnabled;
         _autoTraining.Text = _autoTrainingEnabled ? "Arrêter l’IA autonome" : "Démarrer l’IA autonome";
         _modeStatus.Text = CurrentModeLabel();
-        _sidebarFooter.Text =
-            "APPAREIL\nWindows local : connecté\n\nMODE\n" + choice.Label;
+        UpdateSidebarFooter();
         _trainingLog.Text = _autoTrainingEnabled
             ? "IA autonome fictive active. Analyse chaque minute; validation minimum de 5 sources dont 3 marchés directs. " +
               (_riskSettings.ContinuousRotationOnTickDown
@@ -308,7 +303,7 @@ public sealed partial class MainForm
         if (!_emergencyActive) return;
         var result = MessageBox.Show(
             "Lever l'arrêt d'urgence et revenir en pause sûre ?",
-            "GoldenEye24 — confirmation",
+            "Trader IA — confirmation",
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Warning,
             MessageBoxDefaultButton.Button2);
@@ -357,7 +352,7 @@ public sealed partial class MainForm
     {
         if (_quickDecisions.Count == 0)
         {
-            MessageBox.Show("Lancez d’abord une analyse pour obtenir une proposition d’alertes.", "GoldenEye24");
+            MessageBox.Show("Lancez d’abord une analyse pour obtenir une proposition d’alertes.", "Trader IA");
             return;
         }
         var result = _quickDecisions[_priorityIndex];
@@ -384,7 +379,7 @@ public sealed partial class MainForm
         var product = _alertProduct.Text.Trim().ToUpperInvariant();
         if (string.IsNullOrWhiteSpace(product) || !product.Contains('-'))
         {
-            MessageBox.Show("Saisissez un marché tel que BTC-EUR.", "GoldenEye24");
+            MessageBox.Show("Saisissez un marché tel que BTC-EUR.", "Trader IA");
             return;
         }
         _priceAlerts.Add(new PriceAlert(
@@ -822,7 +817,7 @@ public sealed partial class MainForm
         if (_quickDecisions.Count == 0)
         {
             _whyDecision.Text =
-                "Pourquoi GoldenEye24 agit ainsi : aucune décision avant une analyse complète et des données suffisamment fraîches.";
+                "Pourquoi Trader IA agit ainsi : aucune décision avant une analyse complète et des données suffisamment fraîches.";
             return;
         }
         var result = _quickDecisions[_priorityIndex];

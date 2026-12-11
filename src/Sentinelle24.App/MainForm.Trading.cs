@@ -220,7 +220,7 @@ public sealed partial class MainForm
         {
             MessageBox.Show(
                 "Les nouvelles positions sont bloquées pendant la pause sûre ou l'arrêt d'urgence.",
-                "GoldenEye24", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                "Trader IA", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
         if (_currentMode != OperatingMode.AssistedPaper)
@@ -228,7 +228,7 @@ public sealed partial class MainForm
             MessageBox.Show(
                 "Les ordres manuels sont disponibles dans le mode « IA + humain — argent fictif ». " +
                 "Arrêtez d'abord le pilote automatique.",
-                "GoldenEye24 — mode actuel", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                "Trader IA — mode actuel", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return false;
         }
         return true;
@@ -246,7 +246,7 @@ public sealed partial class MainForm
         {
             MessageBox.Show(
                 $"{tradAsset.Name} : {AssetMarketState(product)}. Les ordres fictifs ne passent que pendant l'ouverture du marché.",
-                "GoldenEye24", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                "Trader IA", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
         using var ticket = new TradeTicketForm(
@@ -272,7 +272,7 @@ public sealed partial class MainForm
             var fresh = await FetchTradingQuoteAsync(product, _lifetimeCts.Token);
             if (fresh is null || !fresh.IsFresh(DateTimeOffset.UtcNow, MaximumQuoteAge))
             {
-                MessageBox.Show("Position bloquée : aucun cours Coinbase frais.", "GoldenEye24",
+                MessageBox.Show("Position bloquée : aucun cours Coinbase frais.", "Trader IA",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
@@ -292,7 +292,7 @@ public sealed partial class MainForm
         {
             MessageBox.Show(
                 $"Limite de {_riskSettings.MaximumOpenPositions} positions ouvertes atteinte. Vendez une position avant d'en ouvrir une autre.",
-                "GoldenEye24 — protection", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                "Trader IA — protection", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
 
@@ -303,7 +303,7 @@ public sealed partial class MainForm
                     DateTimeOffset.UtcNow, LimitOrderValidity, out var order) || order is null)
             {
                 MessageBox.Show("Ordre limité refusé (trop d'ordres en attente ou valeurs invalides).",
-                    "GoldenEye24", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    "Trader IA", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
             var text =
@@ -319,20 +319,20 @@ public sealed partial class MainForm
         if (quote is null || !quote.IsFresh(DateTimeOffset.UtcNow, MaximumQuoteAge))
         {
             MessageBox.Show("Achat simulé bloqué : aucun cours acheteur/vendeur Coinbase frais.",
-                "GoldenEye24 — sécurité des données", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                "Trader IA — sécurité des données", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
         if (quote.SpreadPercent > 0.015)
         {
             MessageBox.Show($"Achat simulé bloqué : spread excessif ({quote.SpreadPercent:P2}).",
-                "GoldenEye24 — liquidité insuffisante", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                "Trader IA — liquidité insuffisante", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
         if (_quotes.TryGetValue(product, out var checkedQuote) && checkedQuote.MirrorDeviationPercent > 0.02)
         {
             MessageBox.Show(
                 $"Achat simulé bloqué : écart de {checkedQuote.MirrorDeviationPercent:P2} entre Coinbase, Revolut X et/ou Bitvavo.",
-                "GoldenEye24 — sources incohérentes", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                "Trader IA — sources incohérentes", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
 
@@ -344,7 +344,7 @@ public sealed partial class MainForm
         {
             MessageBox.Show(
                 "Le prix a franchi votre stop loss ou votre take profit pendant la saisie. Ouvrez un nouveau ticket.",
-                "GoldenEye24", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                "Trader IA", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
 
@@ -352,7 +352,7 @@ public sealed partial class MainForm
                 Math.Clamp(stopFraction, 0, 0.99), Math.Max(0, targetFraction), trailingFraction, DecisionOrigin.Human))
         {
             MessageBox.Show("Achat simulé impossible. Vérifiez l'argent fictif disponible.",
-                "GoldenEye24", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                "Trader IA", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
         _portfolio.UpdatePrice(product, quote.Bid, quote.TimestampUtc, quote.Source, trailingFraction);
@@ -384,12 +384,12 @@ public sealed partial class MainForm
         if (quote is null || !quote.IsFresh(DateTimeOffset.UtcNow, MaximumQuoteAge))
         {
             MessageBox.Show("Vente simulée bloquée : le prix acheteur Coinbase n'est pas assez récent.",
-                "GoldenEye24 — sécurité des données", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                "Trader IA — sécurité des données", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
         if (confirm && MessageBox.Show(
                 $"Vendre toute la position {product} au prix acheteur {FormatPrice(quote.Bid)} € (argent fictif) ?",
-                "GoldenEye24 — vente", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                "Trader IA — vente", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
                 MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         if (!_portfolio.SellAll(product, quote.Bid, out var proceeds, out var profitLoss, PaperExitReason.Manual, quote.TimestampUtc))
             return;
@@ -948,7 +948,7 @@ public sealed partial class MainForm
         var quote = await FetchTradingQuoteAsync(_quickProduct, _lifetimeCts.Token);
         if (quote is null || !quote.IsFresh(DateTimeOffset.UtcNow, MaximumQuoteAge))
         {
-            MessageBox.Show("Cours Coinbase indisponible pour le moment.", "GoldenEye24", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show("Cours Coinbase indisponible pour le moment.", "Trader IA", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
         var plan = LeverageTicketCalculator.Plan(side, (double)_quickAmount.Value, QuickLeverage, quote.Bid, quote.Ask,
@@ -957,7 +957,7 @@ public sealed partial class MainForm
             _demoLeverage.Settings, _demoLeverage.Cash, _riskSettings.MinimumOrderAmount);
         if (!plan.IsValid)
         {
-            MessageBox.Show(string.Join("\n", plan.Errors), "GoldenEye24 — ordre refusé", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(string.Join("\n", plan.Errors), "Trader IA — ordre refusé", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
         ExecuteLeveragedTicket(_quickProduct, plan, quote, _demoLeverage, "Démo");
@@ -996,7 +996,7 @@ public sealed partial class MainForm
         var quote = _quickQuote ?? await FetchTradingQuoteAsync(_quickProduct, _lifetimeCts.Token);
         if (quote is null)
         {
-            MessageBox.Show("Cours Coinbase indisponible pour le moment.", "GoldenEye24",
+            MessageBox.Show("Cours Coinbase indisponible pour le moment.", "Trader IA",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
@@ -1007,7 +1007,7 @@ public sealed partial class MainForm
         var plan = TradeTicketCalculator.Plan(request, _portfolio.Costs, _portfolio.Cash, _riskSettings.MinimumOrderAmount);
         if (!plan.IsValid)
         {
-            MessageBox.Show(string.Join("\n", plan.Errors), "GoldenEye24 — ordre refusé",
+            MessageBox.Show(string.Join("\n", plan.Errors), "Trader IA — ordre refusé",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
@@ -1061,7 +1061,7 @@ public sealed partial class MainForm
             if (card.Tag is not PaperLimitOrder order) return;
             if (MessageBox.Show(
                     $"Annuler l’ordre limité {order.Product} à {FormatPrice(order.LimitPrice)} € ?",
-                    "GoldenEye24 — ordre limité", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                    "Trader IA — ordre limité", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
                     MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             _limitOrders.Cancel(order.Id);
             AppendJournal($"Ordre limité annulé : {order.Product} à {FormatPrice(order.LimitPrice)} €.");

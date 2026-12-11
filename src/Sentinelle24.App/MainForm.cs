@@ -298,7 +298,7 @@ public sealed partial class MainForm : Form
         Padding = new Padding(12, 8, 12, 8),
         BackColor = PanelColor,
         ForeColor = Muted,
-        Text = "Pourquoi GoldenEye24 agit ainsi : lancez une analyse puis sélectionnez une crypto."
+        Text = "Pourquoi Trader IA agit ainsi : lancez une analyse puis sélectionnez une crypto."
     };
     private readonly RichTextBox _sourceDetails = new()
     {
@@ -518,7 +518,7 @@ public sealed partial class MainForm : Form
         KeyDown += OnKeyDown;
         FormClosing += OnFormClosing;
         RefreshPortfolio();
-        AppendJournal("GoldenEye24 v1 démarré. Bouclier Sentinelle actif, rotations intelligentes après coûts et modes réels verrouillés.");
+        AppendJournal("Trader IA démarré. Bouclier Sentinelle actif, rotations intelligentes après coûts et modes réels verrouillés.");
     }
 
     private void SetBusy(bool busy)

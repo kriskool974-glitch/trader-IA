@@ -104,6 +104,8 @@ public sealed partial class MainForm
     private void RefreshAgentLiveFeed()
     {
         if (_currentPageIndex == SimpleHomePageIndex) UpdateSimpleHome();
+        UpdateSidebarFooter();
+        if (_currentPageIndex == 7) RefreshPositionCards();
         if (_agentFeedSummary is not null && !_agentFeedSummary.IsDisposed)
         {
             var state = _agentTradingEnabled

@@ -11,7 +11,7 @@ public sealed partial class MainForm
         {
             MessageBox.Show(
                 "Les nouvelles positions sont bloquées pendant la pause sûre ou l'arrêt d'urgence.",
-                "GoldenEye24",
+                "Trader IA",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
             return;
@@ -20,7 +20,7 @@ public sealed partial class MainForm
         {
             MessageBox.Show(
                 "Lancez d'abord une analyse.",
-                "GoldenEye24",
+                "Trader IA",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
             return;
@@ -32,7 +32,7 @@ public sealed partial class MainForm
             MessageBox.Show(
                 "Les décisions manuelles sont disponibles dans le mode « IA + humain — argent fictif ». " +
                 "Le mode autonome n’accepte que l’arrêt d’urgence et les limites humaines.",
-                "GoldenEye24 — mode actuel",
+                "Trader IA — mode actuel",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
             return;
@@ -56,7 +56,7 @@ public sealed partial class MainForm
         {
             MessageBox.Show(
                 "Achat simulé bloqué : aucun cours acheteur/vendeur frais n'est disponible.",
-                "GoldenEye24 — sécurité des données",
+                "Trader IA — sécurité des données",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
             return;
@@ -65,7 +65,7 @@ public sealed partial class MainForm
         {
             MessageBox.Show(
                 $"Achat simulé bloqué : écart croisé de {quote.MirrorDeviationPercent:P2} entre Coinbase, Revolut X et/ou Bitvavo.",
-                "GoldenEye24 — sources incohérentes",
+                "Trader IA — sources incohérentes",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
             return;
@@ -74,7 +74,7 @@ public sealed partial class MainForm
         {
             MessageBox.Show(
                 $"Achat simulé bloqué : spread acheteur/vendeur excessif ({quote.SpreadPercent:P2}).",
-                "GoldenEye24 — liquidité insuffisante",
+                "Trader IA — liquidité insuffisante",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
             return;
@@ -90,7 +90,7 @@ public sealed partial class MainForm
             MessageBox.Show(
                 $"Position simulée bloquée : {result.Product} est corrélé à {correlated.Correlation:P0} avec {correlated.ExistingProduct}. " +
                 "Cette limite évite de concentrer le portefeuille sur le même mouvement de marché.",
-                "GoldenEye24 — diversification",
+                "Trader IA — diversification",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
             return;
@@ -113,7 +113,7 @@ public sealed partial class MainForm
         {
             MessageBox.Show(
                 "Achat simulé impossible. Vérifiez le capital fictif disponible.",
-                "GoldenEye24",
+                "Trader IA",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
             return;
@@ -141,7 +141,7 @@ public sealed partial class MainForm
         {
             MessageBox.Show(
                 "Sélectionnez d'abord une position dans le tableau.",
-                "GoldenEye24",
+                "Trader IA",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
             return;
@@ -152,7 +152,7 @@ public sealed partial class MainForm
         {
             MessageBox.Show(
                 "Vente simulée bloquée : le meilleur prix acheteur n'est pas assez récent.",
-                "GoldenEye24 — sécurité des données",
+                "Trader IA — sécurité des données",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
             return;
@@ -178,7 +178,7 @@ public sealed partial class MainForm
         {
             MessageBox.Show(
                 "Sélectionnez une position puis double-cliquez dessus pour ouvrir sa fiche.",
-                "GoldenEye24",
+                "Trader IA",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
             return;
@@ -250,6 +250,7 @@ public sealed partial class MainForm
 
     private void RefreshPortfolio()
     {
+        RefreshPositionCards();
         _portfolioGrid.Rows.Clear();
         foreach (var position in _portfolio.Positions)
         {

@@ -58,6 +58,11 @@ public sealed partial class MainForm
             await Shot("11_conseil_ia_crypto", AdvicePageIndex, () => _adviceClass = AssetClass.Crypto, 4_000);
             await Shot("8_comptes_agents", AccountsPageIndex, () => _accountTab = "Agents IA");
             await Shot("9_comptes_reel", AccountsPageIndex, () => _accountTab = "Réel");
+            await Shot("12_mes_positions", 7);
+            ShowPage(Top15CardsPageIndex);
+            await AnalyseAsync();
+            await Shot("13_top15", Top15CardsPageIndex);
+            await Shot("14_accueil_apres_analyse", 13);
         }
         catch (Exception exception)
         {

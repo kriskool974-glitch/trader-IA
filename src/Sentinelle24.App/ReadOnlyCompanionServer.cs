@@ -129,9 +129,9 @@ internal sealed class ReadOnlyCompanionServer : IDisposable
 
     private static string CompanionHtml() => """
         <!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>GoldenEye24 — lecture seule</title><style>
+        <title>Trader IA — lecture seule</title><style>
         body{font-family:system-ui;background:#03101d;color:#eef4f8;margin:0;padding:18px}h1{color:#f4b22a}small{color:#a6c1d2}.card{background:#071e2d;padding:15px;margin:10px 0;border:1px solid #18374c}pre{white-space:pre-wrap;font:14px system-ui}</style></head>
-        <body><h1>GoldenEye24</h1><small>Protection assurée par le Bouclier Sentinelle — lecture seule, aucune commande de trading</small><div class="card"><pre id="state">Connexion…</pre></div>
+        <body><h1>Trader IA</h1><small>Protection assurée par le Bouclier Sentinelle — lecture seule, aucune commande de trading</small><div class="card"><pre id="state">Connexion…</pre></div>
         <script>const token=decodeURIComponent(location.hash.slice(1));history.replaceState(null,'',location.pathname);async function refresh(){try{if(!token)throw new Error('Jeton absent');const r=await fetch('/status',{cache:'no-store',headers:{'X-GoldenEye-Token':token}});if(!r.ok)throw new Error('Accès refusé');const d=await r.json();document.getElementById('state').textContent=JSON.stringify(d,null,2)}catch(e){document.getElementById('state').textContent='Windows indisponible ou accès refusé'}}refresh();setInterval(refresh,5000)</script></body></html>
         """;
 

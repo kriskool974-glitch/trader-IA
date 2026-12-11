@@ -1749,12 +1749,12 @@ try
             typeof(MainForm).GetField("_currentPageIndex", BindingFlags.Instance | BindingFlags.NonPublic)
                 ?.GetValue(form) is int startPage && startPage == 13,
             "L’application s’ouvre sur l’accueil simple");
-        for (var pageIndex = 0; pageIndex < 19; pageIndex++)
+        for (var pageIndex = 0; pageIndex < 20; pageIndex++)
         {
             showPage.Invoke(form, new object[] { pageIndex });
             Check(
                 !status.Text.Contains("n’a pas pu être ouverte", StringComparison.OrdinalIgnoreCase),
-                $"Page {pageIndex + 1}/19 construite sans erreur");
+                $"Page {pageIndex + 1}/20 construite sans erreur");
         }
         var assetFilterField = typeof(MainForm).GetField("_assetClassFilter", BindingFlags.Instance | BindingFlags.NonPublic);
         var assetPagesOk = assetFilterField is not null;

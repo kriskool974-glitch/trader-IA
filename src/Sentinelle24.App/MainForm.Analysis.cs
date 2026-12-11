@@ -123,7 +123,7 @@ public sealed partial class MainForm
             _status.Text = "Analyse impossible : " + FriendlyError(exception);
             if (!CaptureMode && !_quietAnalysis) MessageBox.Show(
                 FriendlyError(exception) + "\n\nVérifiez la connexion Internet puis réessayez.",
-                "GoldenEye24 — analyse impossible",
+                "Trader IA — analyse impossible",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
         }
@@ -177,6 +177,7 @@ public sealed partial class MainForm
         FillGrid(_universeGrid, ordered);
         FillGrid(_topGrid, quick);
         FillGrid(_selectedGrid, selected);
+        RefreshTop15Cards();
 
         RefreshPortfolio();
         UpdateMajorReferences();

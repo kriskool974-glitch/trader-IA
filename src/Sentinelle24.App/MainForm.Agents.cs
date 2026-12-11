@@ -314,7 +314,7 @@ public sealed partial class MainForm
     {
         if (_paused || _emergencyActive)
         {
-            MessageBox.Show("Pause sûre ou arrêt d'urgence actif : aucune nouvelle position.", "GoldenEye24",
+            MessageBox.Show("Pause sûre ou arrêt d'urgence actif : aucune nouvelle position.", "Trader IA",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
@@ -322,7 +322,7 @@ public sealed partial class MainForm
                 plan.StopPrice, plan.TargetPrice, DateTimeOffset.UtcNow, owner, out var position, out var error) ||
             position is null)
         {
-            MessageBox.Show("Position refusée : " + error, "GoldenEye24", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show("Position refusée : " + error, "Trader IA", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
         SaveLeverageState();
@@ -342,13 +342,13 @@ public sealed partial class MainForm
         var quote = await FetchTradingQuoteAsync(position.Product, _lifetimeCts.Token);
         if (quote is null)
         {
-            MessageBox.Show("Cours Coinbase indisponible : fermeture impossible pour le moment.", "GoldenEye24",
+            MessageBox.Show("Cours Coinbase indisponible : fermeture impossible pour le moment.", "Trader IA",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
         if (confirm && MessageBox.Show(
                 $"Fermer {SideLabel(position.Side)} x{position.Leverage:0} {position.Product} (compte {book.Name}) ?",
-                "GoldenEye24", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                "Trader IA", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
             return;
         var trade = book.Close(position.Id, quote.Bid, quote.Ask, LeveragedExitReason.Manual, DateTimeOffset.UtcNow);
         if (trade is null) return;
@@ -369,7 +369,7 @@ public sealed partial class MainForm
         if (MessageBox.Show(
                 $"Copier la position de l'agent dans ton compte Démo ?\n\n{SideLabel(position.Side)} x{position.Leverage:0} {position.Product}, " +
                 $"mise {FormatMoney(margin)}, mêmes stop loss et take profit. Argent fictif.",
-                "GoldenEye24 — copier l'agent", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                "Trader IA — copier l'agent", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
             return;
         var plan = LeverageTicketCalculator.Plan(position.Side, margin, position.Leverage, quote.Bid, quote.Ask,
             position.StopPrice > 0 ? new ProtectionInput(true, ProtectionUnit.Price, position.StopPrice) : ProtectionInput.Off,
@@ -377,7 +377,7 @@ public sealed partial class MainForm
             _demoLeverage.Settings, _demoLeverage.Cash, _riskSettings.MinimumOrderAmount);
         if (!plan.IsValid)
         {
-            MessageBox.Show("Copie impossible : " + string.Join(" ", plan.Errors), "GoldenEye24",
+            MessageBox.Show("Copie impossible : " + string.Join(" ", plan.Errors), "Trader IA",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }

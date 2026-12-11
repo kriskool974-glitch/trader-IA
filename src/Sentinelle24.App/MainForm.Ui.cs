@@ -28,7 +28,8 @@ public sealed partial class MainForm
         "MODE RAPIDE",
         "MONITEUR IA",
         "COMPTES",
-        "CONSEIL IA"
+        "CONSEIL IA",
+        "TOP 15"
     };
 
     // Page d'accueil simple, ouverte au démarrage. Les 13 pages historiques restent
@@ -67,7 +68,8 @@ public sealed partial class MainForm
         "Graphique en direct 1 s à 5 min, achat et vente immédiats avec take profit et stop loss",
         "Chutes et hausses rapides détectées, rebonds, et vos ordres limités en attente",
         "Compte réel (verrouillé), compte démo et compte des agents IA : levier, positions, copie des agents",
-        "L'avis des 9 agents IA sur chaque marché, leurs raisons, et l'achat ou la vente en un clic"
+        "L'avis des 9 agents IA sur chaque marché, leurs raisons, et l'achat ou la vente en un clic",
+        "Les 15 meilleurs marchés crypto en euros, mis à jour tout seuls toutes les 15 minutes"
     };
 
     private void BuildUi()
@@ -250,12 +252,12 @@ public sealed partial class MainForm
         };
         side.RowStyles.Add(new RowStyle(SizeType.Absolute, 78));
         side.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        side.RowStyles.Add(new RowStyle(SizeType.Absolute, 196));
+        side.RowStyles.Add(new RowStyle(SizeType.Absolute, 130));
         var logo = new Label
         {
             Dock = DockStyle.Top,
             Height = 78,
-            Text = "◉  Trader IA\n     GoldenEye24 • agents IA",
+            Text = "◉  Trader IA\n     agents IA • argent fictif",
             ForeColor = Foreground,
             Font = new Font("Segoe UI Semibold", 14, FontStyle.Bold),
             Padding = new Padding(4, 4, 0, 0)
@@ -292,9 +294,9 @@ public sealed partial class MainForm
         {
             ("⌂  ACCUEIL", SimpleHomePageIndex),
             ("⇅  MARCHÉS", MarketsPageIndex),
-            ("⚡  MODE RAPIDE", QuickTradePageIndex),
+            ("▥  TOP 15", Top15CardsPageIndex),
             ("◆  CONSEIL IA", AdvicePageIndex),
-            ("▥  TOP 15", 1),
+            ("⚡  MODE RAPIDE", QuickTradePageIndex),
             ("◎  MONITEUR IA", MonitorPageIndex),
             ("▦  COMPTES", AccountsPageIndex),
             ("☷  MES POSITIONS", 7),
@@ -317,7 +319,9 @@ public sealed partial class MainForm
             _navButtons.Add(button);
             menu.Controls.Add(button);
         }
-        _interfaceModeToggle = CreateNavButton("▸  Mode avancé", false);
+        // Mode expert (ancien écran GoldenEye24) : ouvert depuis Paramètres, retour par ce bouton.
+        _interfaceModeToggle = CreateNavButton("◂  Retour à Trader IA", false);
+        _interfaceModeToggle.Visible = false;
         _interfaceModeToggle.ForeColor = Muted;
         _interfaceModeToggle.Margin = new Padding(0, 14, 0, 4);
         _interfaceModeToggle.Click += (_, _) =>
@@ -370,6 +374,13 @@ public sealed partial class MainForm
     private void NavigateSidebar(int index)
     {
         if (index < 0 || index >= PageTitles.Length) return;
+        // Interface Trader IA : les anciens écrans GoldenEye24 ne sont plus accessibles.
+        index = index switch
+        {
+            0 or 4 or 5 or 6 or 8 or 9 or 10 => SimpleHomePageIndex,
+            1 or 2 => Top15CardsPageIndex,
+            _ => index
+        };
         ShowPage(index);
     }
 
@@ -395,7 +406,7 @@ public sealed partial class MainForm
                 4 => BuildJournalPage(),
                 5 => BuildAnalysisPage(),
                 6 => BuildSimulationPage(),
-                7 => BuildPositionsPage(),
+                7 => BuildPositionCardsPage(),
                 8 => BuildSourcesPanel(),
                 9 => BuildEvaluationPage(),
                 10 => BuildTrainingPage(),
@@ -406,6 +417,7 @@ public sealed partial class MainForm
                 MonitorPageIndex => BuildMonitorPage(),
                 AccountsPageIndex => BuildAccountsPage(),
                 AdvicePageIndex => BuildAdvicePage(),
+                Top15CardsPageIndex => BuildTop15CardsPage(),
                 _ => BuildHelpPage()
             };
         }
@@ -414,7 +426,7 @@ public sealed partial class MainForm
             AppLog.Write(exception, $"Ouverture de la page {PageTitles[index]}");
             _status.Text = $"La page {PageTitles[index]} n’a pas pu être ouverte : {exception.Message}";
             page = TextPanel(
-                "Cette page a rencontré une erreur contrôlée. Le reste de GoldenEye24 reste disponible.\n\n" +
+                "Cette page a rencontré une erreur contrôlée. Le reste de Trader IA reste disponible.\n\n" +
                 "Détail : " + exception.Message);
         }
         page.Dock = DockStyle.Fill;
@@ -429,7 +441,10 @@ public sealed partial class MainForm
         foreach (var button in _simpleNavButtons) button.Visible = !advanced;
         foreach (var button in _navButtons) button.Visible = advanced;
         if (_interfaceModeToggle is not null)
-            _interfaceModeToggle.Text = advanced ? "◂  Mode simple" : "▸  Mode avancé";
+        {
+            _interfaceModeToggle.Text = "◂  Retour à Trader IA";
+            _interfaceModeToggle.Visible = advanced;
+        }
     }
 
     private void UpdateNavigationStyles(int selectedIndex)
@@ -1043,24 +1058,21 @@ public sealed partial class MainForm
             Padding = new Padding(30),
             Font = new Font("Segoe UI", 11),
             Text =
-                "DÉMARRAGE RAPIDE\n\n" +
-                "1. Depuis le Command Center, lancez l’analyse.\n" +
-                "2. Ouvrez Top 15 pour examiner le classement et ses explications.\n" +
-                "3. Choisissez IA autonome fictive ou IA + humain fictif dans Simulations.\n" +
-                "4. Consultez Positions pour suivre le cours, le gain ou la perte.\n" +
-                "5. Demandez à l’IA de proposer des alertes, puis modifiez-les si nécessaire.\n\n" +
-                "RÉGLAGES CONSEILLÉS\n\nMontant fictif : 20 € • stop : −1,5 % • objectif : +4,5 %. " +
-                "Ils sont réglables dans Paramètres et sauvegardés avec le portefeuille et les alertes.\n\n" +
-                "COMPAGNON ANDROID\n\nActivez-le dans Paramètres puis ouvrez l’adresse indiquée depuis le même Wi-Fi. " +
-                "Le compagnon expose seulement l’état, sans commande d’achat, de vente ou de réglage.\n\n" +
-                "VOCABULAIRE\n\nUn point d’historique (aussi appelé bougie) résume, pour une durée donnée, " +
-                "le prix de départ, le plus haut, le plus bas, le prix final et le volume échangé.\n\n" +
-                "SÉCURITÉ\n\n" +
-                "Cette édition n’envoie aucun ordre réel. Un score technique n’est pas une garantie de hausse. " +
-                "Vérifiez toujours la fraîcheur des données, le risque et la liquidité. Plus de 45 autotests intégrés contrôlent le socle.\n\n" +
-                "VERSION\n\nGoldenEye24 v1 — Assistant intelligent d’analyse et de simulation crypto\nProtection assurée par le Bouclier Sentinelle"
+                "TRADER IA EN 7 PAGES\n\n" +
+                "• Accueil : ton argent fictif, le pilote automatique et ce que font les agents IA.\n" +
+                "• Marchés : crypto, actions, ETF et matières premières en euros ; achat / vente en un clic.\n" +
+                "• Top 15 : les 15 meilleurs marchés crypto, mis à jour tout seuls toutes les 15 minutes.\n" +
+                "• Conseil IA : l'avis des 9 agents sur chaque marché, leurs raisons et un plan stop / objectif.\n" +
+                "• Mode rapide : graphique en direct, achat ou vente immédiats avec stop loss et take profit.\n" +
+                "• Moniteur IA : les agents en direct (pourquoi ils attendent, prochain déclencheur) et les mouvements rapides.\n" +
+                "• Comptes et Mes positions : compte démo, compte des agents IA, compte réel verrouillé.\n\n" +
+                "AGENTS IA\n\nMode prudent : entrée à 45 % de conviction. Mode actif : dès 25 %, achat ou vente à découvert. " +
+                "Les agents se notent eux-mêmes et le bulletin dit s'ils sont prêts pour le réel (30 trades, 7 jours, gagnants après frais).\n\n" +
+                "SÉCURITÉ\n\nTout est en argent fictif sur les vrais prix. Aucun ordre réel n'est envoyé : le compte réel reste verrouillé " +
+                "tant que tu ne le décides pas. Un avis des agents n'est jamais une garantie.\n\n" +
+                "VERSION\n\nTrader IA — agents IA, crypto, actions, ETF et matières premières en argent fictif"
         };
-        return CardWithTitle("MODE D’EMPLOI", "Les pages détaillées restent accessibles depuis la barre latérale", help);
+        return CardWithTitle("MODE D’EMPLOI", "Trader IA en un coup d’œil", help);
     }
 
     private Control BuildActionToolbar(params Control[] controls)
