@@ -21,7 +21,7 @@ public sealed partial class MainForm
     {
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 4, ColumnCount = 1, BackColor = Background };
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 104));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 124));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
@@ -143,7 +143,9 @@ public sealed partial class MainForm
             var reasons = verdict.Opinions
                 .Where(opinion => opinion.Stance is AgentStance.Buy or AgentStance.Sell)
                 .Where(opinion => verdict.Stance == AgentStance.Neutral || opinion.Stance == verdict.Stance)
-                .OrderByDescending(opinion => opinion.Strength)
+                // Le climat global est le même pour tous : les raisons propres au marché passent avant.
+                .OrderBy(opinion => opinion.Agent == AgentCouncil.MarketAgent)
+                .ThenByDescending(opinion => opinion.Strength)
                 .Take(2)
                 .Select(opinion => $"{opinion.Agent.Replace("Agent ", "", StringComparison.Ordinal)} : {opinion.Reason}")
                 .ToList();

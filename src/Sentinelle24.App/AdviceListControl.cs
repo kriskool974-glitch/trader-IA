@@ -142,7 +142,9 @@ public sealed class AdviceListControl : Control
                         (row.Held ? "  •  en position" : "");
             TextRenderer.DrawText(g, title, _nameFont, new Rectangle(20, top + 8, textWidth, 26), row.Held ? Gold : TextColor, ellipsis);
             var change = row.Change24h.ToString("+0.00 %;-0.00 %;0.00 %", CultureInfo.CurrentCulture);
-            var line2 = $"{row.Name}  •  {row.ClassLabel}  •  {MarketListControl.FormatPrice(row.Price)} €  {change} (24 h)";
+            var code = row.Product.Replace("-EUR", "", StringComparison.OrdinalIgnoreCase);
+            var line2 = (row.Name.Equals(code, StringComparison.OrdinalIgnoreCase) ? "" : row.Name + "  •  ") +
+                        $"{row.ClassLabel}  •  {MarketListControl.FormatPrice(row.Price)} €  {change} (24 h)";
             TextRenderer.DrawText(g, line2, _smallFont, new Rectangle(21, top + 34, textWidth, 20),
                 row.Change24h >= 0 ? Up : Down, ellipsis);
             TextRenderer.DrawText(g, row.Reasons, _reasonFont, new Rectangle(21, top + 54, textWidth, 20), TextColor, ellipsis);
