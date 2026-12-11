@@ -724,7 +724,7 @@ public sealed partial class MainForm
         _quickMarketSheet = new Label
         {
             Dock = DockStyle.Top,
-            Height = 150,
+            Height = 178,
             ForeColor = Foreground,
             BackColor = PanelColor,
             Font = new Font("Segoe UI", 9.5f),

@@ -46,17 +46,19 @@ public sealed partial class MainForm
             ? (live.Bid + live.Ask) / 2
             : _tickers.FirstOrDefault(ticker => ticker.Product.Equals(product, StringComparison.OrdinalIgnoreCase))?.Price
               ?? (_assetSnapshots.TryGetValue(product, out var snapshot) ? snapshot.PriceEuros : 0);
-        var lines = new List<string> { "SIGNAL DE TRADING" };
+        var lines = new List<string>();
         var level = price > 0 ? KeyLevelFor(product, price) : null;
         if (level is null)
         {
-            lines.Add("Point clé : en calcul (historique en chargement).");
+            lines.Add("SIGNAL DE TRADING");
+            lines.Add("Point clé : en calcul (historique en chargement)");
         }
         else
         {
-            lines.Add($"Point clé : {FormatPrice(level.Pivot)} € — {level.BiasLabel}.");
-            lines.Add($"▲ Haussier si le prix dépasse {FormatPrice(level.Pivot)} € (objectif {FormatPrice(level.Resistance)} €)");
-            lines.Add($"▼ Baissier s'il passe sous {FormatPrice(level.Pivot)} € (objectif {FormatPrice(level.Support)} €)");
+            lines.Add("SIGNAL DE TRADING — " + (level.Bias > 0 ? "biais haussier" : level.Bias < 0 ? "biais baissier" : "indécis"));
+            lines.Add($"Point clé : {FormatPrice(level.Pivot)} €");
+            lines.Add($"▲ Au-dessus : haussier, objectif {FormatPrice(level.Resistance)} €");
+            lines.Add($"▼ En dessous : baissier, objectif {FormatPrice(level.Support)} €");
         }
         var depth = _depthCache.TryGetValue(product, out var cached) && DateTimeOffset.UtcNow - cached.At < DepthCacheAge * 3
             ? cached.Depth
@@ -64,11 +66,11 @@ public sealed partial class MainForm
         if (depth is not null)
         {
             var sentiment = BookSentiment.FromDepth(depth);
-            lines.Add($"Sentiment du carnet : {sentiment.BuyerShare:P0} acheteurs / {sentiment.SellerShare:P0} vendeurs");
+            lines.Add($"Carnet : {sentiment.BuyerShare:P0} acheteurs / {sentiment.SellerShare:P0} vendeurs");
         }
-        var state = IsTraditional(product) ? " • " + AssetMarketState(product) : "";
-        lines.Add($"Horaires : {TradingHours(product)}{state}");
-        lines.Add($"Frais simulés aller-retour : {_portfolio.Costs.RoundTripRate:P2} • argent fictif");
+        lines.Add($"Horaires : {TradingHours(product)}");
+        if (IsTraditional(product)) lines.Add("État : " + AssetMarketState(product));
+        lines.Add($"Frais aller-retour : {_portfolio.Costs.RoundTripRate:P2} (fictif)");
         return string.Join("\n", lines);
     }
 
