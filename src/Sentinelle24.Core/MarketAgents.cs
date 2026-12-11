@@ -439,7 +439,9 @@ public static class AgentTrader
         var nextTrigger = $"achat ou vente à découvert à {Pct(threshold)}";
         if (!tradingEnabled)
             return new AgentWatchStatus(product, score, "OBSERVATION",
-                $"Avis {Pct(score)} vers {direction} ; agents traders à l'arrêt, aucune position prise.",
+                gap > 0
+                    ? $"Avis {Pct(score)} vers {direction}, seuil {Pct(threshold)} : il manque {gap * 100:0} points (agents à l'arrêt)."
+                    : $"Avis {Pct(score)} vers {direction} : seuil {Pct(threshold)} atteint, mais agents à l'arrêt.",
                 nextTrigger, false, gap == 0, gap);
         if (book.Positions.Count >= settings.MaximumPositions)
             return new AgentWatchStatus(product, score, "COMPLET",
