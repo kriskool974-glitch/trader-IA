@@ -29,7 +29,8 @@ public sealed partial class MainForm
         foreach (var (label, assetClass) in new (string, AssetClass?)[]
                  {
                      ("TOUT", null), ("CRYPTO", AssetClass.Crypto), ("ACTIONS", AssetClass.Action),
-                     ("ETF", AssetClass.Etf), ("MATIÈRES PREMIÈRES", AssetClass.MatierePremiere)
+                     ("ETF", AssetClass.Etf), ("MATIÈRES", AssetClass.MatierePremiere), ("FOREX", AssetClass.Forex),
+                     ("INDICES", AssetClass.Indice), ("MINI-CONTRATS", AssetClass.MiniContrat)
                  })
         {
             var button = CreateButton(label, assetClass == _adviceClass);
@@ -113,7 +114,7 @@ public sealed partial class MainForm
             .ThenByDescending(ticker => _favoriteProducts.Contains(ticker.Product))
             .ThenByDescending(ticker => ticker.Volume24hEuros)
             .Take(AdviceCryptoCount);
-        var traditional = new[] { AssetClass.Action, AssetClass.Etf, AssetClass.MatierePremiere }
+        var traditional = MarketClasses.Where(assetClass => assetClass != AssetClass.Crypto)
             .SelectMany(AssetTickers)
             .Where(ticker => ticker.Price > 0);
         return _adviceClass switch
@@ -154,6 +155,9 @@ public sealed partial class MainForm
                 (opinion.Agent == AgentCouncil.FeeAgent || opinion.Agent == AgentCouncil.RiskAgent));
             if (reasons.Count == 0)
                 reasons.Add(caution?.Reason ?? "Aucun agent ne voit de signal net pour l'instant.");
+            // Sommet de la pyramide : la décision du chef de classe et du stratège passe en premier.
+            if (_lastHierarchy.TryGetValue(ticker.Product, out var hierarchy))
+                reasons.Insert(0, hierarchy.RiskVeto ? hierarchy.Final.Summary + " " + hierarchy.RiskReason : hierarchy.Final.Summary);
             var plan = verdict.Stance switch
             {
                 AgentStance.Buy => $"Plan proposé : achat, stop loss −{stop:P1}, take profit +{target:P1}" +

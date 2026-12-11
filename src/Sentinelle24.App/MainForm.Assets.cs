@@ -48,7 +48,7 @@ public sealed partial class MainForm
     {
         var now = DateTimeOffset.UtcNow;
         var catalogDue = force ||
-                         (_currentPageIndex == MarketsPageIndex && _assetClassFilter != AssetClass.Crypto ||
+                         (_currentPageIndex == MarketsPageIndex && MarketPageNeedsCatalog ||
                           _currentPageIndex == AdvicePageIndex && _adviceClass != AssetClass.Crypto) &&
                          now - _lastAssetCatalogRefresh >= AssetCatalogRefresh ||
                          _lastAssetCatalogRefresh == default && _currentPageIndex == MarketsPageIndex;
@@ -64,7 +64,7 @@ public sealed partial class MainForm
             await RefreshAssetListAsync(assets, _lifetimeCts.Token);
             if (catalogDue) _lastAssetCatalogRefresh = DateTimeOffset.UtcNow;
             _lastAssetFocusRefresh = DateTimeOffset.UtcNow;
-            if (_currentPageIndex == MarketsPageIndex && _assetClassFilter != AssetClass.Crypto) RefreshMarketList();
+            if (_currentPageIndex == MarketsPageIndex && MarketPageNeedsCatalog) RefreshMarketList();
             if (_currentPageIndex == AdvicePageIndex) RefreshAdviceList();
         }
         catch (OperationCanceledException)

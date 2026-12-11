@@ -26,7 +26,17 @@ public sealed partial class MainForm
     private IReadOnlyList<MarketTicker> _tickers = Array.Empty<MarketTicker>();
     private DateTimeOffset _lastTickerRefresh;
     private bool _tickerRefreshRunning;
-    private string _marketFilter = "Favoris";
+    private string _marketFilter = "Tous";
+    private const string MarketScopeFavorites = "Favoris";
+    private const string MarketScopeOpen = "24/7";
+    private const string MarketScopeClass = "Classe";
+    // Favoris d'abord : c'est la catégorie ouverte par défaut, comme dans XTrend.
+    private string _marketScope = MarketScopeFavorites;
+    private static readonly AssetClass[] MarketClasses =
+    {
+        AssetClass.Crypto, AssetClass.Action, AssetClass.Etf, AssetClass.MatierePremiere,
+        AssetClass.Forex, AssetClass.Indice, AssetClass.MiniContrat
+    };
     private string _marketSearch = "";
     private MarketListControl? _marketList;
     private Label? _marketStatus;
@@ -408,32 +418,41 @@ public sealed partial class MainForm
     private Control BuildMarketsPage()
     {
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, BackColor = Background };
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 112));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        var top = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, BackColor = Background };
-        top.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
+        var top = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1, BackColor = Background };
         top.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
-        var filters = new FlowLayoutPanel { Dock = DockStyle.Fill, BackColor = Background, WrapContents = false, Padding = new Padding(0, 6, 0, 0) };
-        foreach (var assetClass in new[] { AssetClass.Crypto, AssetClass.Action, AssetClass.Etf, AssetClass.MatierePremiere })
+        top.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        top.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
+        // Ligne 1 : catégories, Favoris en premier (comme XTrend), puis 24/7 et les classes d'actifs.
+        var categories = new FlowLayoutPanel { Dock = DockStyle.Fill, BackColor = Background, WrapContents = false, Padding = new Padding(0, 6, 0, 0) };
+        Button Chip(string text, bool selected, Action onClick)
         {
-            var classButton = CreateButton(TraditionalMarkets.ClassLabel(assetClass).ToUpperInvariant(), assetClass == _assetClassFilter);
-            classButton.Height = 36;
-            classButton.Margin = new Padding(0, 0, 8, 0);
-            classButton.Click += (_, _) =>
-            {
-                _assetClassFilter = assetClass;
-                if (assetClass != AssetClass.Crypto && _marketFilter == "Favoris") _marketFilter = "Tous";
-                ShowPage(MarketsPageIndex);
-                if (assetClass != AssetClass.Crypto) _ = RefreshAssetsAsync(DateTimeOffset.UtcNow - _lastAssetCatalogRefresh > TimeSpan.FromSeconds(20));
-            };
-            filters.Controls.Add(classButton);
+            var chip = CreateButton(text, selected);
+            chip.Height = 36;
+            chip.Margin = new Padding(0, 0, 8, 0);
+            chip.Click += (_, _) => onClick();
+            categories.Controls.Add(chip);
+            return chip;
         }
-        filters.Controls.Add(new Label { Width = 18 });
-        foreach (var filter in new[] { "Favoris", "Tous", "Hausses", "Baisses", "Mes positions" })
+        Chip("★  FAVORIS", _marketScope == MarketScopeFavorites, () => SelectMarketScope(MarketScopeFavorites, _assetClassFilter));
+        Chip("24/7  OUVERTS", _marketScope == MarketScopeOpen, () => SelectMarketScope(MarketScopeOpen, _assetClassFilter));
+        foreach (var assetClass in MarketClasses)
+        {
+            var label = TraditionalMarkets.ClassLabel(assetClass).ToUpperInvariant();
+            Chip(label, _marketScope == MarketScopeClass && assetClass == _assetClassFilter,
+                () => SelectMarketScope(MarketScopeClass, assetClass));
+        }
+        Chip("📰  ACTUALITÉ", false, () => NavigateSidebar(NewsPageIndex));
+        top.Controls.Add(categories, 0, 0);
+
+        // Ligne 2 : tri et recherche dans la catégorie choisie.
+        var filters = new FlowLayoutPanel { Dock = DockStyle.Fill, BackColor = Background, WrapContents = false, Padding = new Padding(0, 4, 0, 0) };
+        foreach (var filter in new[] { "Tous", "Hausses", "Baisses", "Mes positions" })
         {
             var button = CreateButton(filter, filter == _marketFilter);
-            button.Height = 36;
+            button.Height = 34;
             button.Margin = new Padding(0, 0, 8, 0);
             button.Click += (_, _) =>
             {
@@ -459,7 +478,7 @@ public sealed partial class MainForm
             RefreshMarketList();
         };
         filters.Controls.Add(search);
-        top.Controls.Add(filters, 0, 0);
+        top.Controls.Add(filters, 0, 1);
 
         _marketStatus = new Label
         {
@@ -470,7 +489,7 @@ public sealed partial class MainForm
             Text = "Cliquez sur « Acheter » pour ouvrir le ticket d'ordre (stop loss, take profit). " +
            "« Vendre » revend ce que vous détenez, ou ouvre une vente à découvert. ★ = favori. Pastille IA = avis des agents."
         };
-        top.Controls.Add(_marketStatus, 0, 1);
+        top.Controls.Add(_marketStatus, 0, 2);
         layout.Controls.Add(top, 0, 0);
 
         var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
@@ -496,19 +515,48 @@ public sealed partial class MainForm
         return layout;
     }
 
+    private void SelectMarketScope(string scope, AssetClass assetClass)
+    {
+        _marketScope = scope;
+        _assetClassFilter = assetClass;
+        ShowPage(MarketsPageIndex);
+        if (MarketPageNeedsCatalog)
+            _ = RefreshAssetsAsync(DateTimeOffset.UtcNow - _lastAssetCatalogRefresh > TimeSpan.FromSeconds(20));
+    }
+
+    /// <summary>Vrai quand la page Marchés montre des actifs hors crypto (cours Yahoo à rafraîchir).</summary>
+    private bool MarketPageNeedsCatalog => _marketScope != MarketScopeClass || _assetClassFilter != AssetClass.Crypto;
+
+    private bool MarketScopeIsCryptoOnly => _marketScope == MarketScopeClass && _assetClassFilter == AssetClass.Crypto;
+
+    private bool IsOpenNow(string product) =>
+        !IsTraditional(product) || _assetSnapshots.TryGetValue(product, out var snapshot) && snapshot.IsOpen;
+
+    private IEnumerable<MarketTicker> MarketScopeTickers(HashSet<string> held)
+    {
+        IEnumerable<MarketTicker> everything = _tickers.Concat(MarketClasses
+            .Where(assetClass => assetClass != AssetClass.Crypto)
+            .SelectMany(AssetTickers));
+        return _marketScope switch
+        {
+            MarketScopeFavorites => everything.Where(ticker =>
+                _favoriteProducts.Contains(ticker.Product) || held.Contains(ticker.Product)).ToList(),
+            MarketScopeOpen => everything.Where(ticker => IsOpenNow(ticker.Product) && ticker.Price > 0).ToList(),
+            _ => _assetClassFilter == AssetClass.Crypto ? _tickers : AssetTickers(_assetClassFilter).ToList()
+        };
+    }
+
     private void RefreshMarketList()
     {
         if (_marketList is null || _marketList.IsDisposed) return;
         var now = DateTimeOffset.UtcNow;
         var held = _portfolio.Positions.Select(position => position.Product)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        IEnumerable<MarketTicker> source = _assetClassFilter == AssetClass.Crypto
-            ? _tickers
-            : AssetTickers(_assetClassFilter).ToList();
+        held.UnionWith(_demoLeverage.Positions.Select(position => position.Product));
+        held.UnionWith(_agentBook.Positions.Select(position => position.Product));
+        var source = MarketScopeTickers(held);
         source = _marketFilter switch
         {
-            "Favoris" when _assetClassFilter != AssetClass.Crypto => source,
-            "Favoris" => source.Where(ticker => _favoriteProducts.Contains(ticker.Product) || held.Contains(ticker.Product)),
             "Hausses" => source.Where(ticker => ticker.Change24hFraction > 0).OrderByDescending(ticker => ticker.Change24hFraction),
             "Baisses" => source.Where(ticker => ticker.Change24hFraction < 0).OrderBy(ticker => ticker.Change24hFraction),
             "Mes positions" => source.Where(ticker => held.Contains(ticker.Product)),
@@ -537,28 +585,44 @@ public sealed partial class MainForm
                 StanceColor(verdict.Stance),
                 IsTraditional(ticker.Product) ? $"{AssetDisplayName(ticker.Product)}  •  {AssetMarketState(ticker.Product)}" : "");
         }).ToList();
-        _marketList.EmptyText = _assetClassFilter == AssetClass.Crypto
-            ? _tickers.Count == 0 ? "Chargement des marchés Coinbase en euros…" : "Aucun marché ne correspond à ce filtre."
-            : _lastAssetCatalogRefresh == default
-                ? $"Chargement des cours {TraditionalMarkets.ClassLabel(_assetClassFilter).ToLowerInvariant()} (Yahoo Finance)…"
-                : "Aucun marché ne correspond à ce filtre.";
-        _marketList.SetRows(rows);
-        if (_marketStatus is not null && _assetClassFilter != AssetClass.Crypto)
+        var loadingTraditional = MarketPageNeedsCatalog && _lastAssetCatalogRefresh == default;
+        _marketList.EmptyText = _marketScope switch
         {
-            var open = rows.Count(row => _assetSnapshots.TryGetValue(row.Product, out var snapshot) && snapshot.IsOpen);
+            MarketScopeFavorites when !loadingTraditional =>
+                "Aucun favori dans ce filtre. Cliquez sur l'étoile ☆ d'un marché (crypto, action, forex…) pour l'ajouter ici.",
+            _ when MarketScopeIsCryptoOnly && _tickers.Count == 0 => "Chargement des marchés Coinbase en euros…",
+            _ when loadingTraditional => "Chargement des cours (Yahoo Finance)…",
+            _ => "Aucun marché ne correspond à ce filtre."
+        };
+        _marketList.SetRows(rows);
+        if (_marketStatus is null) return;
+        _marketStatus.ForeColor = Muted;
+        var openCount = rows.Count(row => IsOpenNow(row.Product));
+        var updated = _lastAssetCatalogRefresh == default ? "" : $" • actions/forex/indices mis à jour {_lastAssetCatalogRefresh.ToLocalTime():HH:mm:ss}";
+        if (_marketScope == MarketScopeFavorites)
+        {
+            _marketStatus.Text = $"★ {rows.Count} favori(s) et position(s), toutes classes confondues • {openCount} ouvert(s) maintenant{updated} • " +
+                                 "cliquez l'étoile pour ajouter ou retirer • argent fictif";
+        }
+        else if (_marketScope == MarketScopeOpen)
+        {
+            var crypto = rows.Count(row => !IsTraditional(row.Product));
+            _marketStatus.Text = $"24/7 : {rows.Count} marché(s) négociables maintenant • {crypto} crypto (ouvertes jour et nuit) + " +
+                                 $"{rows.Count - crypto} forex, indices, contrats ou actions ouverts{updated} • argent fictif";
+        }
+        else if (_assetClassFilter != AssetClass.Crypto)
+        {
             _marketStatus.Text = _lastAssetCatalogRefresh == default
                 ? $"Chargement des cours {TraditionalMarkets.ClassLabel(_assetClassFilter).ToLowerInvariant()} (Yahoo Finance)…"
-                : $"{rows.Count} marché(s) {TraditionalMarkets.ClassLabel(_assetClassFilter).ToLowerInvariant()} en euros • {open} ouvert(s) • " +
+                : $"{rows.Count} marché(s) {TraditionalMarkets.ClassLabel(_assetClassFilter).ToLowerInvariant()} affichés en euros • {openCount} ouvert(s) • " +
                   $"mis à jour {_lastAssetCatalogRefresh.ToLocalTime():HH:mm:ss} • cours Yahoo Finance (parfois différés de 15 min) • " +
                   "ordres fictifs seulement marché ouvert • argent fictif";
-            _marketStatus.ForeColor = Muted;
         }
-        else if (_marketStatus is not null && _lastTickerRefresh != default)
+        else if (_lastTickerRefresh != default)
         {
             _marketStatus.Text =
                 $"{rows.Count} marché(s) Coinbase en euros • mis à jour {_lastTickerRefresh.ToLocalTime():HH:mm:ss} • " +
                 "« Acheter » / « Vendre » ouvrent le ticket (levier, stop loss, take profit) • pastille IA = avis des agents • argent fictif";
-            _marketStatus.ForeColor = Muted;
         }
     }
 

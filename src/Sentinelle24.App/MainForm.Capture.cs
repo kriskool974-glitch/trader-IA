@@ -48,10 +48,16 @@ public sealed partial class MainForm
             }
 
             await Shot("1_accueil", 13);
-            await Shot("2_marches_crypto", MarketsPageIndex, () => { _assetClassFilter = AssetClass.Crypto; _marketFilter = "Tous"; });
+            await Shot("1b_marches_favoris", MarketsPageIndex, () => { _marketScope = MarketScopeFavorites; _marketFilter = "Tous"; }, 6_000);
+            await Shot("2_marches_crypto", MarketsPageIndex, () => { _marketScope = MarketScopeClass; _assetClassFilter = AssetClass.Crypto; });
             await Shot("3_marches_actions", MarketsPageIndex, () => _assetClassFilter = AssetClass.Action, 6_000);
             await Shot("4_marches_etf", MarketsPageIndex, () => _assetClassFilter = AssetClass.Etf, 4_000);
             await Shot("5_marches_matieres", MarketsPageIndex, () => _assetClassFilter = AssetClass.MatierePremiere, 4_000);
+            await Shot("5b_marches_forex", MarketsPageIndex, () => _assetClassFilter = AssetClass.Forex, 3_000);
+            await Shot("5c_marches_indices", MarketsPageIndex, () => _assetClassFilter = AssetClass.Indice, 3_000);
+            await Shot("5d_marches_mini_contrats", MarketsPageIndex, () => _assetClassFilter = AssetClass.MiniContrat, 3_000);
+            await Shot("5e_marches_24_7", MarketsPageIndex, () => _marketScope = MarketScopeOpen, 3_000);
+            await Shot("17_actualite", NewsPageIndex, null, 9_000);
             await Shot("6_mode_rapide", QuickTradePageIndex, () => _quickProduct = "BTC-EUR", 8_000);
             await Shot("7_moniteur_ia", MonitorPageIndex);
             await Shot("10_conseil_ia", AdvicePageIndex, () => _adviceClass = null, 8_000);
@@ -65,6 +71,7 @@ public sealed partial class MainForm
             await AnalyseAsync();
             await Shot("13_top15", Top15CardsPageIndex);
             await Shot("14_accueil_apres_analyse", 13);
+            await Shot("18_equipe_ia", TeamPageIndex);
         }
         catch (Exception exception)
         {

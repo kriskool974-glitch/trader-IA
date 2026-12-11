@@ -29,7 +29,9 @@ public sealed partial class MainForm
         "MONITEUR IA",
         "COMPTES",
         "CONSEIL IA",
-        "TOP 15"
+        "TOP 15",
+        "ACTUALITÉ",
+        "ÉQUIPE IA"
     };
 
     // Page d'accueil simple, ouverte au démarrage. Les 13 pages historiques restent
@@ -68,8 +70,10 @@ public sealed partial class MainForm
         "Graphique en direct 1 s à 5 min, achat et vente immédiats avec take profit et stop loss",
         "Chutes et hausses rapides détectées, rebonds, et vos ordres limités en attente",
         "Compte réel (verrouillé), compte démo et compte des agents IA : levier, positions, copie des agents",
-        "L'avis des 9 agents IA sur chaque marché, leurs raisons, et l'achat ou la vente en un clic",
-        "Les 15 meilleurs marchés crypto en euros, mis à jour tout seuls toutes les 15 minutes"
+        "L'avis des agents IA (spécialistes, chef de classe, stratège) sur chaque marché, et l'achat ou la vente en un clic",
+        "Les 15 meilleurs marchés crypto en euros, mis à jour tout seuls toutes les 15 minutes",
+        "Les dernières nouvelles des marchés, lues par l’agent actualité toutes les 10 minutes",
+        "Organisation pyramidale des agents IA : spécialistes, chefs par classe, stratège et gardien du risque"
     };
 
     private void BuildUi()
@@ -278,6 +282,8 @@ public sealed partial class MainForm
             ("⇅  MARCHÉS", MarketsPageIndex),
             ("⚡  MODE RAPIDE", QuickTradePageIndex),
             ("◆  CONSEIL IA", AdvicePageIndex),
+            ("▲  ÉQUIPE IA", TeamPageIndex),
+            ("📰  ACTUALITÉ", NewsPageIndex),
             ("◎  MONITEUR IA", MonitorPageIndex),
             ("▦  COMPTES", AccountsPageIndex),
             ("▥  TOP 15 TEMPS RÉEL", 1),
@@ -418,6 +424,8 @@ public sealed partial class MainForm
                 AccountsPageIndex => BuildAccountsPage(),
                 AdvicePageIndex => BuildAdvicePage(),
                 Top15CardsPageIndex => BuildTop15CardsPage(),
+                NewsPageIndex => BuildNewsPage(),
+                TeamPageIndex => BuildTeamPage(),
                 _ => BuildHelpPage()
             };
         }
@@ -1062,7 +1070,9 @@ public sealed partial class MainForm
                 "• Accueil : ton argent fictif, le pilote automatique et ce que font les agents IA.\n" +
                 "• Marchés : crypto, actions, ETF et matières premières en euros ; achat / vente en un clic.\n" +
                 "• Top 15 : les 15 meilleurs marchés crypto, mis à jour tout seuls toutes les 15 minutes.\n" +
-                "• Conseil IA : l'avis des 9 agents sur chaque marché, leurs raisons et un plan stop / objectif.\n" +
+                "• Conseil IA : l'avis des agents sur chaque marché, leurs raisons et un plan stop / objectif.\n" +
+                "• Équipe IA : la pyramide des agents (spécialistes → chefs par classe → stratège → gardien du risque).\n" +
+                "• Actualité : les nouvelles des marchés, lues aussi par l'agent actualité.\n" +
                 "• Mode rapide : graphique en direct, achat ou vente immédiats avec stop loss et take profit.\n" +
                 "• Moniteur IA : les agents en direct (pourquoi ils attendent, prochain déclencheur) et les mouvements rapides.\n" +
                 "• Comptes et Mes positions : compte démo, compte des agents IA, compte réel verrouillé.\n\n" +

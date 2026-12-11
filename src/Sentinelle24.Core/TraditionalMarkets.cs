@@ -9,7 +9,10 @@ public enum AssetClass
     Crypto,
     Action,
     Etf,
-    MatierePremiere
+    MatierePremiere,
+    Forex,
+    Indice,
+    MiniContrat
 }
 
 /// <summary>Un marché hors crypto suivi par l'appli (cours Yahoo Finance, convertis en euros).</summary>
@@ -80,7 +83,29 @@ public static class TraditionalMarkets
         new TraditionalAsset("BRENT", "BZ=F", "Pétrole Brent (baril)", AssetClass.MatierePremiere),
         new TraditionalAsset("GAZ", "NG=F", "Gaz naturel", AssetClass.MatierePremiere),
         new TraditionalAsset("CUIVRE", "HG=F", "Cuivre (livre)", AssetClass.MatierePremiere),
-        new TraditionalAsset("BLE", "ZW=F", "Blé (boisseau)", AssetClass.MatierePremiere)
+        new TraditionalAsset("BLE", "ZW=F", "Blé (boisseau)", AssetClass.MatierePremiere),
+        // Forex : prix d'une unité de devise en euros (cotations Yahoo déjà en EUR).
+        new TraditionalAsset("USD", "EUR=X", "Dollar US (1 USD en €)", AssetClass.Forex),
+        new TraditionalAsset("GBP", "GBPEUR=X", "Livre sterling (1 GBP en €)", AssetClass.Forex),
+        new TraditionalAsset("CHF", "CHFEUR=X", "Franc suisse (1 CHF en €)", AssetClass.Forex),
+        new TraditionalAsset("JPY", "JPYEUR=X", "Yen japonais (1 JPY en €)", AssetClass.Forex),
+        new TraditionalAsset("AUD", "AUDEUR=X", "Dollar australien (1 AUD en €)", AssetClass.Forex),
+        new TraditionalAsset("CAD", "CADEUR=X", "Dollar canadien (1 CAD en €)", AssetClass.Forex),
+        // Indices : points, convertis en euros pour les indices américains.
+        new TraditionalAsset("CAC40", "^FCHI", "CAC 40 (Paris)", AssetClass.Indice),
+        new TraditionalAsset("DAX", "^GDAXI", "DAX 40 (Francfort)", AssetClass.Indice),
+        new TraditionalAsset("ESTX50", "^STOXX50E", "Euro Stoxx 50", AssetClass.Indice),
+        new TraditionalAsset("SP500", "^GSPC", "S&P 500 (États-Unis)", AssetClass.Indice),
+        new TraditionalAsset("NAS100", "^NDX", "Nasdaq 100 (États-Unis)", AssetClass.Indice),
+        new TraditionalAsset("DOW", "^DJI", "Dow Jones 30 (États-Unis)", AssetClass.Indice),
+        // Mini-contrats (micro futures CME), convertis en euros.
+        new TraditionalAsset("MES", "MES=F", "Micro S&P 500", AssetClass.MiniContrat),
+        new TraditionalAsset("MNQ", "MNQ=F", "Micro Nasdaq 100", AssetClass.MiniContrat),
+        new TraditionalAsset("MYM", "MYM=F", "Micro Dow Jones", AssetClass.MiniContrat),
+        new TraditionalAsset("M2K", "M2K=F", "Micro Russell 2000", AssetClass.MiniContrat),
+        new TraditionalAsset("MGC", "MGC=F", "Micro or", AssetClass.MiniContrat),
+        new TraditionalAsset("MCL", "MCL=F", "Micro pétrole WTI", AssetClass.MiniContrat),
+        new TraditionalAsset("SIL", "SIL=F", "Micro argent", AssetClass.MiniContrat)
     };
 
     private static readonly Dictionary<string, TraditionalAsset> ByProductMap =
@@ -96,6 +121,9 @@ public static class TraditionalMarkets
         AssetClass.Action => "Actions",
         AssetClass.Etf => "ETF",
         AssetClass.MatierePremiere => "Matières premières",
+        AssetClass.Forex => "Forex",
+        AssetClass.Indice => "Indices",
+        AssetClass.MiniContrat => "Mini-contrats",
         _ => "Crypto"
     };
 

@@ -509,6 +509,7 @@ public sealed partial class MainForm : Form
         _analysisTimer.Tick += async (_, _) => await RunAutonomousAnalysisAsync();
         _quoteTimer.Tick += async (_, _) => await RunDailyRadarIfDueAsync();
         _quoteTimer.Tick += async (_, _) => await RunBackgroundAnalysisIfStaleAsync();
+        _quoteTimer.Tick += async (_, _) => await RefreshNewsIfDueAsync();
         Shown += async (_, _) =>
         {
             await RefreshLiveQuotesAsync(true);
@@ -592,6 +593,7 @@ public sealed partial class MainForm : Form
             _marketDataHub.Dispose();
             _multiSourceClient.Dispose();
             _toolTip.Dispose();
+            _newsClient.Dispose();
             _companionServer?.Dispose();
             DisposeTrading();
         }

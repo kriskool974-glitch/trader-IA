@@ -874,6 +874,61 @@ using (var coinbaseConsensus = JsonDocument.Parse(
           double.IsNaN(TraditionalMarkets.ToEuros(10, "JPY", 1.1)) && TraditionalMarkets.ToEuros(10, "EUR", 1.1) == 10,
         "Multi-actifs : catalogue actions / ETF / matières premières sans doublon, devises non gérées refusées");
 }
+// --- Trader IA 2.2 : forex, indices, mini-contrats, actualité, pyramide des agents ---
+{
+    Check(TraditionalMarkets.Catalog.Any(asset => asset.Class == AssetClass.Forex) &&
+          TraditionalMarkets.Catalog.Any(asset => asset.Class == AssetClass.Indice) &&
+          TraditionalMarkets.Catalog.Any(asset => asset.Class == AssetClass.MiniContrat) &&
+          TraditionalMarkets.ClassLabel(AssetClass.Forex) == "Forex" &&
+          TraditionalMarkets.ClassLabel(AssetClass.MiniContrat) == "Mini-contrats" &&
+          AgentHierarchy.Chiefs.Select(chief => chief.Class).Distinct().Count() == 7,
+        "Catégories XTrend : forex, indices, mini-contrats, avec un chef d'agents par classe");
+
+    var newsNow = new DateTimeOffset(2026, 12, 11, 18, 0, 0, TimeSpan.Zero);
+    const string rss = "<?xml version=\"1.0\"?><rss><channel>" +
+                       "<item><title>Le bitcoin bondit après la Fed - Les Echos</title><link>https://example.com/a</link><pubDate>Thu, 11 Dec 2026 17:00:00 GMT</pubDate></item>" +
+                       "<item><title>Bitcoin : nouveau record historique</title><link>https://example.com/b</link><pubDate>Thu, 11 Dec 2026 16:00:00 GMT</pubDate><source>Boursier</source></item>" +
+                       "<item><title>Le pétrole chute, l'OPEP inquiète</title><link>https://example.com/c</link><pubDate>Thu, 11 Dec 2026 15:00:00 GMT</pubDate></item>" +
+                       "<item><title>Travaux : le sol se dérobe sous un immeuble</title><link>https://example.com/d</link><pubDate>Thu, 11 Dec 2026 15:00:00 GMT</pubDate></item>" +
+                       "</channel></rss>";
+    var parsed = NewsFeeds.Parse(rss, "Test");
+    Check(parsed.Count == 4 && parsed[0].Title == "Le bitcoin bondit après la Fed" && parsed[0].Source == "Les Echos" &&
+          parsed[1].Source == "Boursier" && parsed[0].Tone > 0 && parsed[2].Tone < 0,
+        "Actualité : flux RSS lu (titre, source, date) et ton positif / négatif reconnu");
+    var btcNews = NewsAgent.Evaluate("BTC-EUR", null, parsed, newsNow);
+    var oilNews = NewsAgent.Evaluate("PETROLE-EUR", "Pétrole WTI", parsed, newsNow);
+    var solNews = NewsAgent.Evaluate("SOL-EUR", null, parsed, newsNow);
+    var staleNews = NewsAgent.Evaluate("BTC-EUR", null, parsed, newsNow.AddDays(3));
+    Check(btcNews.Stance == AgentStance.Buy && !btcNews.Abstains && oilNews.Stance == AgentStance.Sell &&
+          solNews.Abstains && staleNews.Abstains &&
+          !NewsAgent.Mentions(new NewsItem("Bitcoin or Ethereum?", "x", "", newsNow), NewsAgent.Keywords("OR-EUR", "Or (once)")),
+        "Agent actualité : achat sur bonnes nouvelles, vente sur mauvaises, s'abstient sans titre récent (pas de confusion « le sol » / « or »)");
+
+    AgentOpinion Op(string agent, AgentStance stance, double strength) => new(agent, stance, strength, "test");
+    AgentVerdict Council(params AgentOpinion[] opinions) => new(opinions, AgentStance.Neutral, 0.4, "conseil");
+    var neutralNews = new AgentOpinion(NewsAgent.Name, AgentStance.Neutral, 0, "rien", true);
+    var bullishCouncil = Council(
+        Op(AgentCouncil.BookAgent, AgentStance.Buy, 0.8), Op(AgentCouncil.ConsensusAgent, AgentStance.Buy, 0.7),
+        Op(AgentCouncil.TrendAgent, AgentStance.Buy, 0.6), Op(AgentCouncil.RiskAgent, AgentStance.Neutral, 0),
+        Op(AgentCouncil.FeeAgent, AgentStance.Neutral, 0));
+    var go = AgentHierarchy.Decide(bullishCouncil, AssetClass.Crypto, neutralNews, true);
+    var closed = AgentHierarchy.Decide(bullishCouncil, AssetClass.Action, neutralNews, false);
+    var vetoed = AgentHierarchy.Decide(Council(
+        Op(AgentCouncil.BookAgent, AgentStance.Buy, 0.8), Op(AgentCouncil.ConsensusAgent, AgentStance.Buy, 0.7),
+        Op(AgentCouncil.TrendAgent, AgentStance.Buy, 0.6), Op(AgentCouncil.RiskAgent, AgentStance.Caution, 0.8),
+        Op(AgentCouncil.FeeAgent, AgentStance.Neutral, 0)), AssetClass.Crypto, neutralNews, true);
+    Check(go.Chief.Class == AssetClass.Crypto && go.Final.Stance == AgentStance.Buy && go.FinalScore > 0.5 &&
+          go.Final.Opinions.Any(opinion => opinion.Agent == NewsAgent.Name),
+        "Pyramide : le chef crypto suit ses spécialistes et le stratège confirme l'achat");
+    Check(closed.Chief.Class == AssetClass.Action && closed.Final.Stance == AgentStance.Neutral && Math.Abs(closed.FinalScore) <= 0.24,
+        "Pyramide : marché fermé, le stratège attend la réouverture");
+    Check(vetoed.RiskVeto && vetoed.Final.Stance == AgentStance.Neutral && vetoed.RiskReason.StartsWith("VETO", StringComparison.Ordinal),
+        "Pyramide : le gardien du risque peut bloquer une décision (veto)");
+    var split = AgentHierarchy.Decide(new AgentVerdict(bullishCouncil.Opinions, AgentStance.Sell, -0.5, "conseil"),
+        AssetClass.Crypto, neutralNews, true);
+    Check(split.FinalScore < go.FinalScore && split.StrategistReason.Contains("pas d'accord", StringComparison.Ordinal),
+        "Pyramide : désaccord chef / conseil = conviction réduite");
+}
 // --- Étape 4 : barrière réelle Coinbase (verrouillée), signature JWT, bulletin des agents ---
 {
     var gateNow = new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero);
@@ -1749,12 +1804,12 @@ try
             typeof(MainForm).GetField("_currentPageIndex", BindingFlags.Instance | BindingFlags.NonPublic)
                 ?.GetValue(form) is int startPage && startPage == 13,
             "L’application s’ouvre sur l’accueil simple");
-        for (var pageIndex = 0; pageIndex < 20; pageIndex++)
+        for (var pageIndex = 0; pageIndex < 22; pageIndex++)
         {
             showPage.Invoke(form, new object[] { pageIndex });
             Check(
                 !status.Text.Contains("n’a pas pu être ouverte", StringComparison.OrdinalIgnoreCase),
-                $"Page {pageIndex + 1}/20 construite sans erreur");
+                $"Page {pageIndex + 1}/22 construite sans erreur");
         }
         var assetFilterField = typeof(MainForm).GetField("_assetClassFilter", BindingFlags.Instance | BindingFlags.NonPublic);
         var assetPagesOk = assetFilterField is not null;
@@ -1853,7 +1908,7 @@ try
             "Accueil simple : pilote, cours Coinbase et frais expliqués en clair");
         Check(
             typeof(MainForm).GetField("_simpleNavButtons", BindingFlags.Instance | BindingFlags.NonPublic)
-                ?.GetValue(form) is List<Button> simpleButtons && simpleButtons.Count == 10 && simpleButtons.Any(button => button.Text.Contains("TOP 15")) && simpleButtons.Any(button => button.Text.Contains("COMPTES")) &&
+                ?.GetValue(form) is List<Button> simpleButtons && simpleButtons.Count == 12 && simpleButtons.Any(button => button.Text.Contains("TOP 15")) && simpleButtons.Any(button => button.Text.Contains("ACTUALITÉ")) && simpleButtons.Any(button => button.Text.Contains("ÉQUIPE IA")) && simpleButtons.Any(button => button.Text.Contains("COMPTES")) &&
             simpleButtons.Any(button => button.Text.Contains("CONSEIL IA")) &&
             simpleButtons.Any(button => button.Text.Contains("MARCHÉS")) &&
             simpleButtons.Any(button => button.Text.Contains("MODE RAPIDE")) &&

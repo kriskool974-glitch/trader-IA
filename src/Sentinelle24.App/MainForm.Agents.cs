@@ -110,7 +110,16 @@ public sealed partial class MainForm
             _portfolio.Costs.RoundTripRate,
             MarketBreadth(),
             DailyCloses(product));
-        var verdict = AgentCouncil.Evaluate(context, _agentLearning.Weights());
+        var weights = _agentLearning.Weights();
+        var council = AgentCouncil.Evaluate(context, weights);
+        // Pyramide : spécialistes → chef de la classe d'actifs → stratège → gardien du risque.
+        var known = TraditionalMarkets.TryGet(product, out var asset);
+        var assetClass = known ? asset.Class : AssetClass.Crypto;
+        var news = NewsAgent.Evaluate(product, known ? asset.Name : null, _news, DateTimeOffset.UtcNow);
+        var open = !known || _assetSnapshots.TryGetValue(product, out var snapshot) && snapshot.IsOpen;
+        var hierarchy = AgentHierarchy.Decide(council, assetClass, news, open, weights);
+        _lastHierarchy[product] = hierarchy;
+        var verdict = hierarchy.Final;
         if (quote is not null && quote.Bid > 0 && quote.Ask > 0)
             _agentLearning.Record(product, verdict, (quote.Bid + quote.Ask) / 2, DateTimeOffset.UtcNow);
         return verdict;
