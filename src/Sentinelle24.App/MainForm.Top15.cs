@@ -25,10 +25,7 @@ public sealed partial class MainForm
         var title = SectionHeader("LES 15 MEILLEURS MARCHÉS DU MOMENT", "");
         _top15Summary = title.Controls.OfType<Label>().Last();
         header.Controls.Add(title, 0, 0);
-        var refresh = CreateAsyncNavigateButton("Actualiser maintenant", AnalyseAsync);
-        refresh.Anchor = AnchorStyles.Right;
-        refresh.Margin = new Padding(0, 10, 0, 0);
-        header.Controls.Add(refresh, 1, 0);
+        header.Controls.Add(RightButtons(CreateAsyncNavigateButton("Actualiser maintenant", AnalyseAsync)), 1, 0);
         layout.Controls.Add(header, 0, 0);
 
         var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
@@ -79,11 +76,30 @@ public sealed partial class MainForm
         }).ToList());
     }
 
+    private FlowLayoutPanel RightButtons(params Button[] buttons)
+    {
+        var panel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Background,
+            WrapContents = false,
+            FlowDirection = FlowDirection.RightToLeft,
+            Padding = new Padding(0, 10, 0, 0)
+        };
+        foreach (var button in buttons)
+        {
+            button.Height = 34;
+            button.Margin = new Padding(8, 0, 0, 0);
+            panel.Controls.Add(button);
+        }
+        return panel;
+    }
+
     private void UpdateSidebarFooter()
     {
         var pilot = _autoTrainingEnabled ? "en marche" : "à l'arrêt";
         var agents = _agentTradingEnabled
-            ? (_agentProfile == AgentTraderSettings.ActiveProfile ? "actifs (mode actif)" : "actifs (mode prudent)")
+            ? (_agentProfile == AgentTraderSettings.ActiveProfile ? "mode actif" : "mode prudent")
             : "à l'arrêt";
         _sidebarFooter.Text =
             "ARGENT FICTIF\nOrdres réels verrouillés\n\n" +
@@ -108,10 +124,8 @@ public sealed partial class MainForm
         header.Controls.Add(SectionHeader("MES POSITIONS",
             "Pilote (comptant, sans levier) et agents IA (compte à levier). Clic sur une position du pilote : fiche, graphique et vente."), 0, 0);
         var reset = CreateButton("Réinitialiser la simulation…");
-        reset.Anchor = AnchorStyles.Right;
-        reset.Margin = new Padding(0, 10, 0, 0);
         reset.Click += (_, _) => ResetPortfolioWithConfirmation();
-        header.Controls.Add(reset, 1, 0);
+        header.Controls.Add(RightButtons(reset), 1, 0);
         layout.Controls.Add(header, 0, 0);
         layout.Controls.Add(_portfolioSummary, 0, 1);
 
