@@ -236,7 +236,7 @@ public sealed partial class MainForm
         foreach (var (profile, text) in new[]
                  {
                      (AgentTraderSettings.PrudentProfile, "Mode prudent — entrée à 45 %"),
-                     (AgentTraderSettings.ActiveProfile, "Mode actif — entrée dès 30 %, vente à découvert, stops larges")
+                     (AgentTraderSettings.ActiveProfile, "Mode actif — dès 30 %, stops larges")
                  })
         {
             var button = CreateButton((_agentProfile == profile ? "✓  " : "") + text, _agentProfile == profile);
@@ -249,13 +249,14 @@ public sealed partial class MainForm
             };
             agents.Controls.Add(button);
         }
-        agents.Controls.Add(SettingsNote(
-            $"Mise par trade {_agentTraderSettings.MarginPerTrade:0} € • levier x{_agentTraderSettings.Leverage:0} • " +
+        var agentNote = SettingsNote(
+            $"Mise {_agentTraderSettings.MarginPerTrade:0} € • levier x{_agentTraderSettings.Leverage:0} • " +
             (_agentTraderSettings.VolatilityStopMultiple > 0
-                ? $"stop selon l'agitation du marché (au moins {_agentTraderSettings.StopFraction:P1}) • objectif au moins 2 × le stop + frais • " +
-                  $"détention minimum {_agentTraderSettings.EffectiveMinimumHold.TotalHours:0} h • pause {_agentTraderSettings.EffectiveCooldown.TotalMinutes:0} min par marché • "
-                : $"stop {_agentTraderSettings.StopFraction:P1} • objectif {_agentTraderSettings.TargetFraction:P1} • ") +
-            $"{_agentTraderSettings.MaximumPositions} positions max. Tout en argent fictif."));
+                ? $"stop selon l'agitation (au moins {_agentTraderSettings.StopFraction:P1})\nobjectif ≥ 2 × stop + frais • garde {_agentTraderSettings.EffectiveMinimumHold.TotalHours:0} h minimum\n"
+                : $"stop {_agentTraderSettings.StopFraction:P1} • objectif {_agentTraderSettings.TargetFraction:P1}\n") +
+            $"{_agentTraderSettings.MaximumPositions} positions max • argent fictif.\nLes agents qui se trompent sont mis en pause (voir Équipe IA).");
+        agentNote.Height = 110;
+        agents.Controls.Add(agentNote);
         grid.Controls.Add(CardWithTitle("AGENTS IA", "Ils tradent sur leur propre compte fictif", agents), 1, 0);
 
         // 3. Sécurité

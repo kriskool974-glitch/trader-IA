@@ -72,6 +72,14 @@ public sealed partial class MainForm
             await Shot("13_top15", Top15CardsPageIndex);
             await Shot("14_accueil_apres_analyse", 13);
             await Shot("18_equipe_ia", TeamPageIndex);
+            if (_pageHost?.Controls.Count > 0 && _pageHost.Controls[0] is ScrollableControl teamScroll)
+            {
+                teamScroll.AutoScrollPosition = new Point(0, 10_000);
+                await Task.Delay(800);
+                using var bulletin = new Bitmap(ClientSize.Width, ClientSize.Height);
+                DrawToBitmap(bulletin, new Rectangle(Point.Empty, ClientSize));
+                bulletin.Save(Path.Combine(directory, "18b_bulletin_agents.png"), System.Drawing.Imaging.ImageFormat.Png);
+            }
         }
         catch (Exception exception)
         {
