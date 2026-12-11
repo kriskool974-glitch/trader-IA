@@ -29,7 +29,7 @@ public sealed partial class MainForm
     private Label? _quickAgentSummary;
 
     private static string LeverageStatePath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GoldenEye24", "leverage-v1.json");
+        AppPaths.DataRoot, "leverage-v1.json");
 
     private sealed record LeverageFileState(LeveragedBookState Demo, LeveragedBookState Agents, bool AgentTradingEnabled,
         AgentLearningState? Learning = null);

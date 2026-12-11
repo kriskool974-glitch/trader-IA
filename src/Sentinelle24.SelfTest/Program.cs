@@ -7,6 +7,9 @@ using System.Text.Json;
 using System.Windows.Forms;
 
 var failures = new List<string>();
+// Les autotests écrivent dans un dossier temporaire, jamais dans les vraies données de Trader IA.
+var selfTestData = Path.Combine(Path.GetTempPath(), "TraderIA_autotests_" + Environment.ProcessId);
+Environment.SetEnvironmentVariable("TRADERIA_DATA_DIR", selfTestData);
 
 void Check(bool condition, string name)
 {

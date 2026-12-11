@@ -7,7 +7,7 @@ namespace Sentinelle24.App;
 /// Visite guidée pour captures d'écran : l'appli s'ouvre hors de l'écran, sans prendre le clavier ni
 /// la souris, charge les vrais cours, photographie chaque page puis se ferme. Elle n'écrit aucun
 /// fichier d'état (comptes, réglages, apprentissage) : lecture seule.
-/// Lancement : GoldenEye24.exe --captures "C:\dossier"
+/// Lancement : TraderIA.exe --captures "C:\dossier"
 /// </summary>
 public sealed partial class MainForm
 {

@@ -425,6 +425,7 @@ public sealed partial class MainForm : Form
             (double)_recommendedOrderAmount.Value,
             _rotationGovernance);
         Text = "Trader IA — crypto, actions, ETF, matières premières • agents IA • argent fictif";
+        try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { /* icône par défaut */ }
         Width = 1660;
         Height = 1000;
         MinimumSize = new Size(1180, 760);
@@ -654,7 +655,7 @@ public sealed partial class MainForm : Form
         product);
 
     private static string LearningStatePath() => Path.Combine(
-        DataDirectory("GoldenEye24"),
+        AppPaths.DataRoot,
         "learning-state-v1.json");
 
     private static string LearningStateReadPath()
@@ -665,7 +666,7 @@ public sealed partial class MainForm : Form
     }
 
     private static string MirrorProtocolPath() => Path.Combine(
-        DataDirectory("GoldenEye24"),
+        AppPaths.DataRoot,
         "mirror-protocol-v1.json");
 
     private static string MirrorProtocolReadPath()

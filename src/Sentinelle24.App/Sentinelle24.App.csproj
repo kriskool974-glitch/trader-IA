@@ -7,16 +7,17 @@
     <Nullable>enable</Nullable>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <AssemblyName>GoldenEye24</AssemblyName>
+    <AssemblyName>TraderIA</AssemblyName>
+    <ApplicationIcon>TraderIA.ico</ApplicationIcon>
     <RootNamespace>Sentinelle24.App</RootNamespace>
-    <Version>1.0.0-alpha.1</Version>
-    <AssemblyVersion>1.0.0.0</AssemblyVersion>
-    <FileVersion>1.0.0.0</FileVersion>
-    <InformationalVersion>1.0.0-alpha.1-goldeneye-ensemble</InformationalVersion>
-    <Product>GoldenEye24</Product>
-    <Description>Assistant intelligent d’analyse et de simulation crypto, protégé par le Bouclier Sentinelle. Les ordres réels restent verrouillés.</Description>
+    <Version>1.1.0</Version>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
+    <FileVersion>1.1.0.0</FileVersion>
+    <InformationalVersion>1.1.0-trader-ia</InformationalVersion>
+    <Product>Trader IA</Product>
+    <Description>Trader IA : crypto, actions, ETF et matières premières, agents IA, argent fictif. Les ordres réels restent verrouillés.</Description>
     <Authors>Christophe B.</Authors>
-    <Company>GoldenEye24</Company>
+    <Company>Trader IA</Company>
     <Copyright>Copyright © 2026 Christophe B. Tous droits réservés.</Copyright>
     <Deterministic>true</Deterministic>
     <ApplicationManifest>app.manifest</ApplicationManifest>

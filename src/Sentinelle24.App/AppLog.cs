@@ -8,10 +8,9 @@ internal static class AppLog
     private static readonly object Sync = new();
 
     public static string LogPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "GoldenEye24",
+        AppPaths.DataRoot,
         "logs",
-        "goldeneye24.log");
+        "trader-ia.log");
 
     public static void Write(Exception exception, string context)
     {

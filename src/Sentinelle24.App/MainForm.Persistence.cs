@@ -191,7 +191,7 @@ public sealed partial class MainForm
         Math.Max(minimum, Math.Min(maximum, value));
 
     private static string AppStatePath() => Path.Combine(
-        DataDirectory("GoldenEye24"),
+        AppPaths.DataRoot,
         "app-state-v1.json");
 
     private static string AppStateReadPath()

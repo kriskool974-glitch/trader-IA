@@ -2,8 +2,8 @@ namespace Sentinelle24.App;
 
 internal static class Program
 {
-    private const string MutexName = @"Local\GoldenEye24_Assistant_Secure";
-    private const string LegacyMutexName = @"Local\Sentinelle24_Assistant_Secure";
+    // Trader IA a son propre verrou et son propre dossier : il peut tourner à côté de GoldenEye24.
+    private const string MutexName = @"Local\TraderIA_Assistant_Secure";
 
     [STAThread]
     private static void Main(string[] args)
@@ -26,13 +26,12 @@ internal static class Program
             Application.Run();
             return;
         }
-        using var legacyMutex = new Mutex(false, LegacyMutexName, out var legacyNameWasFree);
         using var instanceMutex = new Mutex(true, MutexName, out var firstInstance);
-        if (!firstInstance || !legacyNameWasFree)
+        if (!firstInstance)
         {
             MessageBox.Show(
-                "GoldenEye24 est déjà ouvert. Fermez l’autre instance avant de continuer.",
-                "GoldenEye24 Command Center",
+                "Trader IA est déjà ouvert. Fermez l’autre fenêtre avant de continuer.",
+                "Trader IA",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
             return;
@@ -44,7 +43,7 @@ internal static class Program
             AppLog.Write(eventArgs.Exception, "Erreur d'interface non gérée");
             MessageBox.Show(
                 "Une erreur inattendue a été interceptée. Un journal local a été créé, puis l'application va se fermer proprement.",
-                "GoldenEye24 — erreur",
+                "Trader IA — erreur",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
             Application.Exit();
@@ -55,8 +54,8 @@ internal static class Program
                 AppLog.Write(exception, "Erreur générale non gérée");
         };
 
+        AppPaths.MigrateFromGoldenEye24();
         Application.Run(new MainForm());
-        GC.KeepAlive(legacyMutex);
         GC.KeepAlive(instanceMutex);
     }
 }
