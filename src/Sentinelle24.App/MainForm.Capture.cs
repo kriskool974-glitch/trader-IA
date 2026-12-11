@@ -54,6 +54,8 @@ public sealed partial class MainForm
             await Shot("5_marches_matieres", MarketsPageIndex, () => _assetClassFilter = AssetClass.MatierePremiere, 4_000);
             await Shot("6_mode_rapide", QuickTradePageIndex, () => _quickProduct = "BTC-EUR", 8_000);
             await Shot("7_moniteur_ia", MonitorPageIndex);
+            await Shot("10_conseil_ia", AdvicePageIndex, () => _adviceClass = null, 8_000);
+            await Shot("11_conseil_ia_crypto", AdvicePageIndex, () => _adviceClass = AssetClass.Crypto, 4_000);
             await Shot("8_comptes_agents", AccountsPageIndex, () => _accountTab = "Agents IA");
             await Shot("9_comptes_reel", AccountsPageIndex, () => _accountTab = "Réel");
         }

@@ -27,7 +27,8 @@ public sealed partial class MainForm
         "MARCHÉS",
         "MODE RAPIDE",
         "MONITEUR IA",
-        "COMPTES"
+        "COMPTES",
+        "CONSEIL IA"
     };
 
     // Page d'accueil simple, ouverte au démarrage. Les 13 pages historiques restent
@@ -65,7 +66,8 @@ public sealed partial class MainForm
         "Crypto, actions, ETF et matières premières en euros : acheter / vendre en un clic, stop loss, take profit",
         "Graphique en direct 1 s à 5 min, achat et vente immédiats avec take profit et stop loss",
         "Chutes et hausses rapides détectées, rebonds, et vos ordres limités en attente",
-        "Compte réel (verrouillé), compte démo et compte des agents IA : levier, positions, copie des agents"
+        "Compte réel (verrouillé), compte démo et compte des agents IA : levier, positions, copie des agents",
+        "L'avis des 9 agents IA sur chaque marché, leurs raisons, et l'achat ou la vente en un clic"
     };
 
     private void BuildUi()
@@ -273,6 +275,7 @@ public sealed partial class MainForm
             ("▣  COMMAND CENTER", 0),
             ("⇅  MARCHÉS", MarketsPageIndex),
             ("⚡  MODE RAPIDE", QuickTradePageIndex),
+            ("◆  CONSEIL IA", AdvicePageIndex),
             ("◎  MONITEUR IA", MonitorPageIndex),
             ("▦  COMPTES", AccountsPageIndex),
             ("▥  TOP 15 TEMPS RÉEL", 1),
@@ -290,6 +293,7 @@ public sealed partial class MainForm
             ("⌂  ACCUEIL", SimpleHomePageIndex),
             ("⇅  MARCHÉS", MarketsPageIndex),
             ("⚡  MODE RAPIDE", QuickTradePageIndex),
+            ("◆  CONSEIL IA", AdvicePageIndex),
             ("◎  MONITEUR IA", MonitorPageIndex),
             ("▦  COMPTES", AccountsPageIndex),
             ("☷  MES POSITIONS", 7),
@@ -400,6 +404,7 @@ public sealed partial class MainForm
                 QuickTradePageIndex => BuildQuickTradePage(),
                 MonitorPageIndex => BuildMonitorPage(),
                 AccountsPageIndex => BuildAccountsPage(),
+                AdvicePageIndex => BuildAdvicePage(),
                 _ => BuildHelpPage()
             };
         }

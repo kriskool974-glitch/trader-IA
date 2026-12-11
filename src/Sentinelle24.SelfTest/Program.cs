@@ -1715,12 +1715,12 @@ try
             typeof(MainForm).GetField("_currentPageIndex", BindingFlags.Instance | BindingFlags.NonPublic)
                 ?.GetValue(form) is int startPage && startPage == 13,
             "L’application s’ouvre sur l’accueil simple");
-        for (var pageIndex = 0; pageIndex < 18; pageIndex++)
+        for (var pageIndex = 0; pageIndex < 19; pageIndex++)
         {
             showPage.Invoke(form, new object[] { pageIndex });
             Check(
                 !status.Text.Contains("n’a pas pu être ouverte", StringComparison.OrdinalIgnoreCase),
-                $"Page {pageIndex + 1}/18 construite sans erreur");
+                $"Page {pageIndex + 1}/19 construite sans erreur");
         }
         var assetFilterField = typeof(MainForm).GetField("_assetClassFilter", BindingFlags.Instance | BindingFlags.NonPublic);
         var assetPagesOk = assetFilterField is not null;
@@ -1743,6 +1743,25 @@ try
         Check(accountTabsOk && liveGateField?.GetValue(form) is LiveExecutionGate liveGate &&
               !liveGate.RealTradingUnlocked && liveGate.EffectiveMode == LiveTradingMode.Paper,
             "Comptes : bulletin des agents et compte réel verrouillé affichés, barrière en argent fictif");
+        // Conseil IA : avis du conseil sur chaque marché, achats d'abord triés par force.
+        var tickersField = typeof(MainForm).GetField("_tickers", BindingFlags.Instance | BindingFlags.NonPublic);
+        var previousTickers = tickersField?.GetValue(form);
+        tickersField?.SetValue(form, (IReadOnlyList<MarketTicker>)new[]
+        {
+            new MarketTicker("BTC-EUR", "BTC", 50_000, 0.02, 9_000_000),
+            new MarketTicker("ETH-EUR", "ETH", 3_000, -0.03, 5_000_000),
+            new MarketTicker("SOL-EUR", "SOL", 150, 0.01, 1_000_000)
+        });
+        typeof(MainForm).GetField("_adviceClass", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(form, (AssetClass?)AssetClass.Crypto);
+        showPage.Invoke(form, new object[] { 18 });
+        var adviceList = typeof(MainForm).GetField("_adviceList", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(form) as AdviceListControl;
+        Check(!status.Text.Contains("n’a pas pu être ouverte", StringComparison.OrdinalIgnoreCase) &&
+              adviceList is not null && adviceList.Rows.Count == 3 &&
+              adviceList.Rows.All(row => !string.IsNullOrWhiteSpace(row.Reasons) && row.Plan.StartsWith("Plan proposé", StringComparison.Ordinal) &&
+                                         row.Buyers + row.Sellers + row.Waiting >= 6 && row.Tradable),
+            "Conseil IA : un avis par marché avec raisons, vote des agents et plan (stop loss / take profit)");
+        typeof(MainForm).GetField("_adviceClass", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(form, null);
+        tickersField?.SetValue(form, previousTickers);
         // Captures hors écran (aucune fenêtre affichée, aucun vol du clavier) : GE24_CAPTURE_DIR=dossier
         var captureDir = Environment.GetEnvironmentVariable("GE24_CAPTURE_DIR");
         if (!string.IsNullOrWhiteSpace(captureDir))
@@ -1786,11 +1805,12 @@ try
             "Accueil simple : pilote, cours Coinbase et frais expliqués en clair");
         Check(
             typeof(MainForm).GetField("_simpleNavButtons", BindingFlags.Instance | BindingFlags.NonPublic)
-                ?.GetValue(form) is List<Button> simpleButtons && simpleButtons.Count == 8 && simpleButtons.Any(button => button.Text.Contains("COMPTES")) &&
+                ?.GetValue(form) is List<Button> simpleButtons && simpleButtons.Count == 9 && simpleButtons.Any(button => button.Text.Contains("COMPTES")) &&
+            simpleButtons.Any(button => button.Text.Contains("CONSEIL IA")) &&
             simpleButtons.Any(button => button.Text.Contains("MARCHÉS")) &&
             simpleButtons.Any(button => button.Text.Contains("MODE RAPIDE")) &&
             simpleButtons.Any(button => button.Text.Contains("MONITEUR IA")),
-            "Menu simple : accueil, marchés, mode rapide, moniteur IA, comptes, positions, paramètres, aide");
+            "Menu simple : accueil, marchés, mode rapide, conseil IA, moniteur IA, comptes, positions, paramètres, aide");
         var ticketQuote = new MarketQuote("BTC-EUR", 49_990, 50_010, 50_000, DateTimeOffset.UtcNow, "Coinbase");
         using (var ticketForm = new TradeTicketForm(
                    "BTC-EUR", ticketQuote, null, TradingCosts.ConservativePaper, 1_000, 5, 100,

@@ -86,6 +86,7 @@ public sealed partial class MainForm
             }
             HandleMarketMoves(moves);
             RefreshMarketList();
+            if (_currentPageIndex == AdvicePageIndex) RefreshAdviceList();
             RefreshMonitorGrids();
             ResolveAgentCalls();
             await RunAgentTradersAsync();
