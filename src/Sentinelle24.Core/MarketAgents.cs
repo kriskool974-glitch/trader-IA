@@ -345,7 +345,35 @@ public sealed record AgentTraderSettings(
     TimeSpan? Cooldown = null)
 {
     public TimeSpan EffectiveCooldown => Cooldown ?? TimeSpan.FromMinutes(10);
+
+    /// <summary>Réglage d'origine : les agents n'entrent que sur un avis très net (45 %).</summary>
+    public static AgentTraderSettings Prudent { get; } = new();
+
+    /// <summary>
+    /// Mode actif (argent fictif) : entrée dès 25 % de conviction, achat ou vente à découvert,
+    /// 6 positions, pause de 5 min. Sert à accumuler assez de trades pour juger les agents.
+    /// </summary>
+    public static AgentTraderSettings Active { get; } = new(
+        EntryScore: 0.25, StopFraction: 0.012, TargetFraction: 0.024, MaximumPositions: 6,
+        Cooldown: TimeSpan.FromMinutes(5));
+
+    public static AgentTraderSettings ForProfile(string? profile) =>
+        string.Equals(profile, ActiveProfile, StringComparison.OrdinalIgnoreCase) ? Active : Prudent;
+
+    public const string PrudentProfile = "Prudent";
+    public const string ActiveProfile = "Actif";
 }
+
+/// <summary>Ce que l'agent trader fait sur un marché et pourquoi (fil en direct).</summary>
+public sealed record AgentWatchStatus(
+    string Product,
+    double Score,
+    string Headline,
+    string Detail,
+    string NextTrigger,
+    bool InPosition,
+    bool Ready,
+    double Gap);
 
 public sealed record AgentTradeIntent(string Product, TradeSide Side, string Reason, bool Close = false, Guid PositionId = default);
 
@@ -377,5 +405,58 @@ public static class AgentTrader
         if (verdict.Score <= -settings.EntryScore)
             return new AgentTradeIntent(product, TradeSide.Short, verdict.Summary);
         return null;
+    }
+
+    /// <summary>
+    /// Explique la décision de l'agent trader sur un marché : en position, prêt, en pause,
+    /// ou en attente (avec l'écart au seuil et le prochain déclencheur).
+    /// </summary>
+    public static AgentWatchStatus Explain(
+        AgentVerdict verdict,
+        string product,
+        LeveragedPaperBook book,
+        AgentTraderSettings settings,
+        DateTimeOffset now,
+        DateTimeOffset? lastTradeOnProduct,
+        bool tradingEnabled)
+    {
+        var culture = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+        string Pct(double value) => Math.Abs(value).ToString("P0", culture);
+        var score = verdict.Score;
+        var direction = score >= 0 ? "l'achat" : "la vente";
+        var threshold = settings.EntryScore;
+        var existing = book.Positions.FirstOrDefault(position =>
+            position.Product.Equals(product, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            var exit = threshold / 2;
+            var side = existing.Side == TradeSide.Long ? "ACHAT" : "VENTE";
+            var trigger = $"sortie à {Pct(exit)} contraire, stop ou objectif";
+            return new AgentWatchStatus(product, score, $"EN POSITION {side}",
+                $"Avis actuel {Pct(score)} vers {direction}.", trigger, true, false, 0);
+        }
+        var gap = Math.Max(0, threshold - Math.Abs(score));
+        var nextTrigger = $"achat ou vente à découvert à {Pct(threshold)}";
+        if (!tradingEnabled)
+            return new AgentWatchStatus(product, score, "OBSERVATION",
+                $"Avis {Pct(score)} vers {direction} ; agents traders à l'arrêt, aucune position prise.",
+                nextTrigger, false, gap == 0, gap);
+        if (book.Positions.Count >= settings.MaximumPositions)
+            return new AgentWatchStatus(product, score, "COMPLET",
+                $"{book.Positions.Count} positions ouvertes sur {settings.MaximumPositions} : les agents attendent qu'une se ferme.",
+                nextTrigger, false, false, gap);
+        if (lastTradeOnProduct is { } last && now - last < settings.EffectiveCooldown)
+        {
+            var remaining = settings.EffectiveCooldown - (now - last);
+            return new AgentWatchStatus(product, score, "PAUSE",
+                $"Trade récent sur ce marché : pause encore {Math.Max(1, (int)Math.Ceiling(remaining.TotalMinutes))} min.",
+                nextTrigger, false, false, gap);
+        }
+        if (gap == 0)
+            return new AgentWatchStatus(product, score, score >= 0 ? "ENTRE À L'ACHAT" : "ENTRE EN VENTE",
+                $"Avis {Pct(score)} vers {direction} : seuil {Pct(threshold)} atteint.", nextTrigger, false, true, 0);
+        return new AgentWatchStatus(product, score, "ATTEND",
+            $"Avis {Pct(score)} vers {direction}, seuil {Pct(threshold)} : il manque {gap * 100:0} points.",
+            nextTrigger, false, false, gap);
     }
 }

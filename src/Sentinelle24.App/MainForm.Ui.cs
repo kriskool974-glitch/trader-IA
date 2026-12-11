@@ -449,14 +449,14 @@ public sealed partial class MainForm
         var body = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 810,
+            Height = 870,
             ColumnCount = 1,
             RowCount = 4,
             BackColor = Background,
             Padding = new Padding(0, 0, 0, 8)
         };
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 120));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 280));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 340));
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 230));
 
@@ -534,9 +534,7 @@ public sealed partial class MainForm
                 $"(probabilité de hausse {best.ProbabilityUp:P0}, gain net estimé après frais {best.EstimatedNetEdgeFraction:+0.00%;-0.00%;0.00%}).";
         }
         var costs = _portfolio.Costs;
-        var agents = _agentTradingEnabled
-            ? $"🤖 Agents IA traders actifs : {_agentBook.Positions.Count} position(s), capital {FormatMoney(_agentBook.Equity)} (fictif)."
-            : "🤖 Agents IA : ils donnent leur avis sur chaque marché (Marchés, Mode rapide, ticket) ; trading des agents à l’arrêt.";
+        var agents = AgentHomeLine() + "\n    Détail en direct : page MONITEUR IA.";
         _simpleHomeStatus.Text =
             pilot + "\n\n" + prices + "\n" + opportunity + "\n" + agents + "\n\n" +
             (_feeAwareEnabled.Checked

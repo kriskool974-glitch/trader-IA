@@ -16,7 +16,11 @@ public sealed partial class MainForm
 
     private readonly LeveragedPaperBook _demoLeverage = new("Démo", 10_000);
     private readonly LeveragedPaperBook _agentBook = new("Agents IA", 10_000);
-    private readonly AgentTraderSettings _agentTraderSettings = new();
+    private AgentTraderSettings _agentTraderSettings = AgentTraderSettings.Prudent;
+    private string _agentProfile = AgentTraderSettings.PrudentProfile;
+    // Fil en direct : ce que l'agent trader pense de chaque marché surveillé, même s'il n'entre pas.
+    private readonly Dictionary<string, AgentWatchStatus> _agentStatuses = new(StringComparer.OrdinalIgnoreCase);
+    private DateTimeOffset _agentStatusesAt;
     // Barrière vers le vrai compte Coinbase : verrouillée, mode fictif (décision : fictif d'abord, réel plus tard).
     private readonly LiveExecutionGate _liveGate = new();
     private readonly Dictionary<string, DateTimeOffset> _agentLastTrade = new(StringComparer.OrdinalIgnoreCase);
@@ -32,7 +36,7 @@ public sealed partial class MainForm
         AppPaths.DataRoot, "leverage-v1.json");
 
     private sealed record LeverageFileState(LeveragedBookState Demo, LeveragedBookState Agents, bool AgentTradingEnabled,
-        AgentLearningState? Learning = null);
+        AgentLearningState? Learning = null, string? AgentProfile = null);
 
     // Les agents se notent eux-mêmes : chaque avis est vérifié 30 min plus tard et change leur poids.
     private readonly AgentPerformanceTracker _agentLearning = new();
@@ -48,6 +52,7 @@ public sealed partial class MainForm
             _agentBook.TryRestore(state.Agents);
             _agentTradingEnabled = state.AgentTradingEnabled;
             _agentLearning.TryRestore(state.Learning);
+            SetAgentProfile(state.AgentProfile, false);
         }
         catch (Exception exception)
         {
@@ -62,7 +67,7 @@ public sealed partial class MainForm
         {
             Directory.CreateDirectory(Path.GetDirectoryName(LeverageStatePath)!);
             var state = new LeverageFileState(_demoLeverage.Export(), _agentBook.Export(), _agentTradingEnabled,
-                _agentLearning.Export());
+                _agentLearning.Export(), _agentProfile);
             var temporary = LeverageStatePath + ".tmp";
             File.WriteAllText(temporary, JsonSerializer.Serialize(state, JsonFiles.Indented));
             File.Move(temporary, LeverageStatePath, true);
@@ -243,18 +248,26 @@ public sealed partial class MainForm
 
     private async Task RunAgentTradersAsync()
     {
-        if (!_agentTradingEnabled || _agentCycleRunning || _emergencyActive || _paused) return;
+        if (_agentCycleRunning) return;
+        // Agents à l'arrêt, pause ou arrêt d'urgence : ils continuent d'observer (fil en direct) sans trader.
+        var trading = _agentTradingEnabled && !_emergencyActive && !_paused;
         _agentCycleRunning = true;
         try
         {
             var now = DateTimeOffset.UtcNow;
-            foreach (var product in AgentWatchList().Take(8).ToList())
+            var watched = AgentWatchList().Take(8).ToList();
+            foreach (var stale in _agentStatuses.Keys.Except(watched, StringComparer.OrdinalIgnoreCase).ToList())
+                _agentStatuses.Remove(stale);
+            foreach (var product in watched)
             {
-                await RefreshDepthIfStaleAsync(product);
+                if (trading) await RefreshDepthIfStaleAsync(product);
                 if (!_quotes.TryGetValue(product, out var quote) || !quote.IsFresh(now, MaximumQuoteAge)) continue;
                 var verdict = EvaluateAgents(product);
-                var intent = AgentTrader.Decide(verdict, product, _agentBook, _agentTraderSettings, now,
-                    _agentLastTrade.TryGetValue(product, out var last) ? last : null);
+                DateTimeOffset? lastTrade = _agentLastTrade.TryGetValue(product, out var last) ? last : null;
+                _agentStatuses[product] = AgentTrader.Explain(verdict, product, _agentBook, _agentTraderSettings, now,
+                    lastTrade, trading);
+                if (!trading) continue;
+                var intent = AgentTrader.Decide(verdict, product, _agentBook, _agentTraderSettings, now, lastTrade);
                 if (intent is null) continue;
                 if (intent.Close)
                 {
@@ -273,8 +286,12 @@ public sealed partial class MainForm
                         AppendJournal($"Agents IA : {SideLabel(intent.Side)} x{opened.Leverage:0} {product} à {FormatPrice(opened.EntryPrice)} € — {intent.Reason}");
                 }
                 _agentLastTrade[product] = now;
+                _agentStatuses[product] = AgentTrader.Explain(EvaluateAgents(product), product, _agentBook,
+                    _agentTraderSettings, now, now, trading);
                 SaveLeverageState();
             }
+            _agentStatusesAt = now;
+            RefreshAgentLiveFeed();
         }
         catch (OperationCanceledException)
         {
@@ -425,6 +442,17 @@ public sealed partial class MainForm
                 ShowPage(AccountsPageIndex);
             };
             tabs.Controls.Add(toggle);
+            var active = _agentProfile == AgentTraderSettings.ActiveProfile;
+            var mode = CreateButton(active ? "Mode actif ✓  (passer en prudent)" : "Mode prudent ✓  (passer en actif)", false);
+            mode.Height = 38;
+            mode.AutoSize = true;
+            mode.Margin = new Padding(10, 0, 0, 0);
+            mode.Click += (_, _) =>
+            {
+                SetAgentProfile(active ? AgentTraderSettings.PrudentProfile : AgentTraderSettings.ActiveProfile, true);
+                ShowPage(AccountsPageIndex);
+            };
+            tabs.Controls.Add(mode);
         }
         layout.Controls.Add(tabs, 0, 0);
 
@@ -477,7 +505,7 @@ public sealed partial class MainForm
             EmptyText = _accountTab == "Démo"
                 ? "Aucune position. Ouvre-en une depuis Marchés, le Mode rapide ou le ticket d'ordre."
                 : _agentTradingEnabled
-                    ? "Les agents surveillent tes favoris et les marchés les plus actifs ; ils ouvriront une position quand leur avis sera net."
+                    ? "Les agents surveillent tes favoris et les marchés les plus actifs ; ils ouvriront une position quand leur avis atteindra le seuil du mode choisi. Pourquoi ils attendent : page MONITEUR IA."
                     : "Les agents sont à l'arrêt. Clique sur « Laisser les agents trader » pour les voir travailler (argent fictif)."
         };
         var list = new List<CardListControl.Card>();

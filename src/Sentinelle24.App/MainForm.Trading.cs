@@ -1018,15 +1018,20 @@ public sealed partial class MainForm
 
     private Control BuildMonitorPage()
     {
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 4, ColumnCount = 1, BackColor = Background };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 6, ColumnCount = 1, BackColor = Background };
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 64));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 46));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 36));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 34));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 20));
+
+        layout.Controls.Add(BuildAgentFeedHeader(), 0, 0);
+        layout.Controls.Add(BuildAgentFeedList(), 0, 1);
 
         layout.Controls.Add(SectionHeader(
             "MOUVEMENTS RAPIDES",
-            "Chutes et hausses de plus de 1,5 % en 15 min, rebonds et replis, sur tous les marchés Coinbase en euros. Clic : mode rapide."), 0, 0);
+            "Chutes et hausses de plus de 1,5 % en 15 min, rebonds et replis, sur tous les marchés Coinbase en euros. Clic : mode rapide."), 0, 2);
         var movesScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
         _monitorCards = new CardListControl
         {
@@ -1040,11 +1045,11 @@ public sealed partial class MainForm
             ShowPage(QuickTradePageIndex);
         };
         movesScroll.Controls.Add(_monitorCards);
-        layout.Controls.Add(movesScroll, 0, 1);
+        layout.Controls.Add(movesScroll, 0, 3);
 
         layout.Controls.Add(SectionHeader(
             "ORDRES LIMITÉS EN ATTENTE",
-            "Argent fictif. Exécutés quand le prix vendeur atteint la limite ; valables 24 h, appli ouverte. Clic : annuler."), 0, 2);
+            "Argent fictif. Exécutés quand le prix vendeur atteint la limite ; valables 24 h, appli ouverte. Clic : annuler."), 0, 4);
         var ordersScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
         _limitOrderCards = new CardListControl
         {
@@ -1063,7 +1068,7 @@ public sealed partial class MainForm
             RefreshMonitorGrids();
         };
         ordersScroll.Controls.Add(_limitOrderCards);
-        layout.Controls.Add(ordersScroll, 0, 3);
+        layout.Controls.Add(ordersScroll, 0, 5);
 
         RefreshMonitorGrids();
         return layout;

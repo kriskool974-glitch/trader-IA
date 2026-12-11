@@ -731,6 +731,21 @@ using (var coinbaseConsensus = JsonDocument.Parse(
     Check(
         intent is { Side: TradeSide.Long, Close: false } && cooled is null && flip is { Close: true },
         "Agent trader : achète sur avis net, respecte la pause, ferme quand l'avis se retourne");
+    var weakSell = new AgentVerdict(Array.Empty<AgentOpinion>(), AgentStance.Sell, -0.31, "baisse");
+    var emptyBook = new LeveragedPaperBook("Agents IA", 1_000, levSettings);
+    var prudentWait = AgentTrader.Explain(weakSell, "BTC-EUR", emptyBook, AgentTraderSettings.Prudent, levNow, null, true);
+    var activeShort = AgentTrader.Decide(weakSell, "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null);
+    var activeReady = AgentTrader.Explain(weakSell, "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null, true);
+    var observing = AgentTrader.Explain(weakSell, "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null, false);
+    var holding = AgentTrader.Explain(bearish, "SOL-EUR", agentBook, AgentTraderSettings.Prudent, levNow, null, true);
+    Check(
+        prudentWait is { Headline: "ATTEND", Ready: false } && Math.Abs(prudentWait.Gap - 0.14) < 1e-9 &&
+        prudentWait.Detail.Contains("il manque 14 points") &&
+        activeShort is { Side: TradeSide.Short, Close: false } && activeReady.Ready &&
+        observing.Headline == "OBSERVATION" && holding.InPosition &&
+        AgentTraderSettings.ForProfile("Actif") == AgentTraderSettings.Active &&
+        AgentTraderSettings.ForProfile(null) == AgentTraderSettings.Prudent,
+        "Fil des agents : explique l'attente (seuil, écart) ; le mode actif vend à découvert dès 25 %");
 
     // --- Agents spécialisés qui se notent et s'améliorent ---
     var oversold = Enumerable.Range(0, 40).Select(index => 120 - index * 0.5).Append(100.6).ToList();
@@ -1780,6 +1795,20 @@ try
                                          row.Buyers + row.Sellers + row.Waiting >= 6 && row.Tradable),
             "Conseil IA : un avis par marché avec raisons, vote des agents et plan (stop loss / take profit)");
         typeof(MainForm).GetField("_adviceClass", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(form, null);
+        // Moniteur IA : fil en direct des agents (pourquoi ils n'entrent pas, prochain déclencheur).
+        var statuses = typeof(MainForm).GetField("_agentStatuses", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?.GetValue(form) as Dictionary<string, AgentWatchStatus>;
+        statuses?.Clear();
+        statuses?.Add("BTC-EUR", AgentTrader.Explain(new AgentVerdict(Array.Empty<AgentOpinion>(), AgentStance.Sell, -0.31, "baisse"),
+            "BTC-EUR", new LeveragedPaperBook("Agents IA", 1_000), AgentTraderSettings.Prudent, DateTimeOffset.UtcNow, null, false));
+        showPage.Invoke(form, new object[] { 16 });
+        var feedCards = typeof(MainForm).GetField("_agentFeedCards", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(form) as CardListControl;
+        var feedSummary = typeof(MainForm).GetField("_agentFeedSummary", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(form) as Label;
+        Check(!status.Text.Contains("n’a pas pu être ouverte", StringComparison.OrdinalIgnoreCase) &&
+              feedCards is not null && feedCards.Cards.Count == 1 && feedCards.Cards[0].Subtitle.Contains("il manque 14 points") &&
+              feedSummary?.Text.Contains("Mode PRUDENT", StringComparison.Ordinal) == true,
+            "Moniteur IA : fil en direct des agents avec l'écart au seuil et le mode choisi");
+        statuses?.Clear();
         tickersField?.SetValue(form, previousTickers);
         // Captures hors écran (aucune fenêtre affichée, aucun vol du clavier) : GE24_CAPTURE_DIR=dossier
         var captureDir = Environment.GetEnvironmentVariable("GE24_CAPTURE_DIR");
