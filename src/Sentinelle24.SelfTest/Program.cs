@@ -989,45 +989,45 @@ using (var coinbaseConsensus = JsonDocument.Parse(
 // --- Trader IA 2.6 (audit) : vrai veto du risque, tendance de fond notée sur 24 h ---
 {
     AgentOpinion Op(string agent, AgentStance stance, double strength) => new(agent, stance, strength, "test");
-    var noNews = new AgentOpinion(NewsAgent.Name, AgentStance.Neutral, 0, "rien", true);
-    var maxBull = new AgentVerdict(new[]
+    var a26NoNews = new AgentOpinion(NewsAgent.Name, AgentStance.Neutral, 0, "rien", true);
+    var a26MaxBull = new AgentVerdict(new[]
     {
         Op(AgentCouncil.BookAgent, AgentStance.Buy, 1), Op(AgentCouncil.ConsensusAgent, AgentStance.Buy, 1),
         Op(AgentCouncil.TrendAgent, AgentStance.Buy, 1), Op(AgentCouncil.MonitorAgent, AgentStance.Buy, 1),
         Op(AgentCouncil.RiskAgent, AgentStance.Caution, 1), Op(AgentCouncil.FeeAgent, AgentStance.Neutral, 0)
     }, AgentStance.Buy, 1, "conseil");
-    var blocked = AgentHierarchy.Decide(maxBull, AssetClass.Crypto, noNews, true);
-    var vetoNow = new DateTimeOffset(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
-    var emptyBook = new LeveragedPaperBook("Agents IA", 10_000);
-    Check(blocked.RiskVeto && Math.Abs(blocked.FinalScore) < 0.25 && blocked.Final.Stance == AgentStance.Neutral &&
-          AgentTrader.Decide(blocked.Final, "BTC-EUR", emptyBook, AgentTraderSettings.Active, vetoNow, null) is null,
+    var a26Blocked = AgentHierarchy.Decide(a26MaxBull, AssetClass.Crypto, a26NoNews, true);
+    var a26VetoNow = new DateTimeOffset(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
+    var a26EmptyBook = new LeveragedPaperBook("Agents IA", 10_000);
+    Check(a26Blocked.RiskVeto && Math.Abs(a26Blocked.FinalScore) < 0.25 && a26Blocked.Final.Stance == AgentStance.Neutral &&
+          AgentTrader.Decide(a26Blocked.Final, "BTC-EUR", a26EmptyBook, AgentTraderSettings.Active, a26VetoNow, null) is null,
         "Veto du risque : aucune entrée même quand tous les agents sont à 100 % (mode actif compris)");
 
-    var learn = new AgentPerformanceTracker(TimeSpan.FromMinutes(30), 0.0065, TimeSpan.FromMinutes(5));
-    var start = new DateTimeOffset(2026, 12, 11, 0, 0, 0, TimeSpan.Zero);
-    var calls = new AgentVerdict(new[]
+    var a26Learn = new AgentPerformanceTracker(TimeSpan.FromMinutes(30), 0.0065, TimeSpan.FromMinutes(5));
+    var a26Start = new DateTimeOffset(2026, 12, 11, 0, 0, 0, TimeSpan.Zero);
+    var a26Calls = new AgentVerdict(new[]
     {
         Op(AgentCouncil.TrendAgent, AgentStance.Buy, 0.6), Op(AgentCouncil.DeepTrendAgent, AgentStance.Buy, 0.5)
     }, AgentStance.Buy, 0.5, "test");
-    var first = learn.Record("BTC-EUR", calls, 100, start);
-    var again = learn.Record("BTC-EUR", calls, 100, start.AddMinutes(10));
-    var pendingAfter = learn.PendingCount;
+    var a26First = a26Learn.Record("BTC-EUR", a26Calls, 100, a26Start);
+    var a26Again = a26Learn.Record("BTC-EUR", a26Calls, 100, a26Start.AddMinutes(10));
+    var a26PendingAfter = a26Learn.PendingCount;
     // À 30 min, le prix a baissé (la tendance courte a tort) ; la tendance de fond n'est pas encore notée.
-    learn.Resolve(_ => 99, start.AddMinutes(41));
-    var early = learn.Records().ToDictionary(r => r.Agent);
+    a26Learn.Resolve(_ => 99, a26Start.AddMinutes(41));
+    var a26Early = a26Learn.Records().ToDictionary(r => r.Agent);
     // À 24 h, le prix a monté de 3 % : la tendance de fond a raison.
-    learn.Resolve(_ => 103, start.AddHours(24.5));
-    var late = learn.Records().ToDictionary(r => r.Agent);
-    var restoredHorizon = new AgentPerformanceTracker();
-    restoredHorizon.TryRestore(learn.Export());
-    Check(first && again && pendingAfter == 3 && learn.HorizonFor(AgentCouncil.DeepTrendAgent) == TimeSpan.FromHours(24) &&
-          early[AgentCouncil.TrendAgent].Wrong == 2 && early[AgentCouncil.DeepTrendAgent].Judged == 0 &&
-          late[AgentCouncil.DeepTrendAgent].Correct == 1 && late[AgentCouncil.DeepTrendAgent].Wrong == 0 &&
-          learn.PendingCount == 0,
+    a26Learn.Resolve(_ => 103, a26Start.AddHours(24.5));
+    var a26Late = a26Learn.Records().ToDictionary(r => r.Agent);
+    var a26RestoredHorizon = new AgentPerformanceTracker();
+    a26RestoredHorizon.TryRestore(a26Learn.Export());
+    Check(a26First && a26Again && a26PendingAfter == 3 && a26Learn.HorizonFor(AgentCouncil.DeepTrendAgent) == TimeSpan.FromHours(24) &&
+          a26Early[AgentCouncil.TrendAgent].Wrong == 2 && a26Early[AgentCouncil.DeepTrendAgent].Judged == 0 &&
+          a26Late[AgentCouncil.DeepTrendAgent].Correct == 1 && a26Late[AgentCouncil.DeepTrendAgent].Wrong == 0 &&
+          a26Learn.PendingCount == 0,
         "Notation : tendance de fond jugée à 24 h (une fois par jour), les agents rapides à 30 min");
-    var reloaded = new AgentPerformanceTracker();
-    learn.Record("ETH-EUR", calls, 100, start.AddDays(2));
-    Check(reloaded.TryRestore(learn.Export()) && reloaded.Export().Pending.Any(p => p.Horizon == TimeSpan.FromHours(24)),
+    var a26Reloaded = new AgentPerformanceTracker();
+    a26Learn.Record("ETH-EUR", a26Calls, 100, a26Start.AddDays(2));
+    Check(a26Reloaded.TryRestore(a26Learn.Export()) && a26Reloaded.Export().Pending.Any(p => p.Horizon == TimeSpan.FromHours(24)),
         "Notation : l'horizon de 24 h est conservé à la fermeture de l'appli");
 }
 // --- Étape 4 : barrière réelle Coinbase (verrouillée), signature JWT, bulletin des agents ---
