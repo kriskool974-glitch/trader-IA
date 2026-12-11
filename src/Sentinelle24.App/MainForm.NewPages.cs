@@ -75,12 +75,12 @@ public sealed partial class MainForm
         if (_topBarStatus is null || _topBarStatus.IsDisposed) return;
         var quotes = _lastQuoteRefresh == default
             ? "●  Cours en attente"
-            : $"●  Cours en direct {_lastQuoteRefresh.ToLocalTime():HH:mm:ss}";
-        var pilot = _emergencyActive ? "ARRÊT D'URGENCE" : _autoTrainingEnabled ? "Pilote en marche" : "Pilote à l'arrêt";
+            : $"●  En direct {_lastQuoteRefresh.ToLocalTime():HH:mm:ss}";
+        var pilot = _emergencyActive ? "ARRÊT D'URGENCE" : _autoTrainingEnabled ? "Pilote : marche" : "Pilote : arrêt";
         var agents = _agentTradingEnabled
-            ? $"Agents IA : {(_agentProfile == AgentTraderSettings.ActiveProfile ? "mode actif" : "mode prudent")}"
-            : "Agents IA à l'arrêt";
-        _topBarStatus.Text = $"{quotes}     •     Argent fictif     •     {pilot}     •     {agents}";
+            ? $"Agents : {(_agentProfile == AgentTraderSettings.ActiveProfile ? "actif" : "prudent")}"
+            : "Agents : arrêt";
+        _topBarStatus.Text = $"{quotes}   •   Fictif   •   {pilot}   •   {agents}";
         _topBarStatus.ForeColor = _emergencyActive ? Negative : _lastQuoteRefresh == default ? Warning : Positive;
     }
 
@@ -107,12 +107,19 @@ public sealed partial class MainForm
         var upper = CreateButton("▲  Alerte hausse", true);
         var lower = CreateButton("▼  Alerte baisse");
         var suggest = CreateButton("✦  Alertes proposées par l'IA");
+        var clear = CreateButton("Effacer les alertes déclenchées");
+        clear.Click += (_, _) =>
+        {
+            _priceAlerts.RemoveAll(alert => alert.Triggered);
+            RefreshAlerts();
+            SaveAppState();
+        };
         upper.Click += (_, _) => { AddPriceAlert(true); RefreshAlertCards(); };
         lower.Click += (_, _) => { AddPriceAlert(false); RefreshAlertCards(); };
         suggest.Click += (_, _) => { SuggestPriorityAlerts(); RefreshAlertCards(); };
         create.Controls.AddRange(new Control[]
         {
-            ToolbarLabel("Marché :"), _alertProduct, ToolbarLabel("Seuil (€) :"), _alertPrice, upper, lower, suggest
+            ToolbarLabel("Marché :"), _alertProduct, ToolbarLabel("Seuil (€) :"), _alertPrice, upper, lower, suggest, clear
         });
         layout.Controls.Add(create, 0, 1);
 
@@ -250,12 +257,24 @@ public sealed partial class MainForm
 
         // 3. Sécurité
         var safety = new Panel { Dock = DockStyle.Fill, BackColor = PanelColor, Padding = new Padding(18) };
+        var safetyText = new Label
+        {
+            Dock = DockStyle.Fill,
+            ForeColor = Foreground,
+            Font = new Font("Segoe UI", 10.5f),
+            Text =
+                "ARGENT RÉEL : VERROUILLÉ\n" +
+                "Aucun ordre réel n'est envoyé. Pilote et agents tradent en argent fictif sur les vrais prix.\n\n" +
+                "Le compte Coinbase réel ne s'ouvrira que sur ta décision : ta clé (lecture + trading, jamais de retrait), " +
+                "un budget maximum, un aperçu avant chaque ordre et un arrêt d'urgence.\n\n" +
+                (_emergencyActive ? "ARRÊT D'URGENCE ACTIF : aucune nouvelle entrée." : "Arrêt d'urgence : non déclenché.")
+        };
         var clearEmergency = CreateButton("Lever l’arrêt d’urgence…");
         clearEmergency.Dock = DockStyle.Bottom;
         clearEmergency.AutoSize = false;
         clearEmergency.Height = 40;
         clearEmergency.Click += (_, _) => ClearEmergencyWithConfirmation();
-        safety.Controls.Add(_securityDetails);
+        safety.Controls.Add(safetyText);
         safety.Controls.Add(clearEmergency);
         grid.Controls.Add(CardWithTitle("SÉCURITÉ", "Compte réel verrouillé ; aucun ordre réel n'est envoyé", safety), 2, 0);
 
@@ -323,8 +342,8 @@ public sealed partial class MainForm
     private Label SettingsNote(string text) => new()
     {
         AutoSize = false,
-        Width = 420,
-        Height = 54,
+        Width = 370,
+        Height = 64,
         ForeColor = Muted,
         Margin = new Padding(0, 10, 0, 0),
         Text = text

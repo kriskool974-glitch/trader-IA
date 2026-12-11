@@ -1115,7 +1115,7 @@ public sealed partial class MainForm
 
     private Control SettingRow(string label, Control editor)
     {
-        var row = new TableLayoutPanel { Width = 430, Height = 48, ColumnCount = 2, BackColor = PanelColor };
+        var row = new TableLayoutPanel { Width = 380, Height = 48, ColumnCount = 2, BackColor = PanelColor };
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40));
         row.Controls.Add(new Label { Text = label, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Foreground }, 0, 0);
