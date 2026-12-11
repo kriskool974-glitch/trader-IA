@@ -178,7 +178,13 @@ public sealed class LiveExecutionGate
 /// <summary>Un critère du bulletin des agents.</summary>
 public sealed record ScorecardCriterion(string Label, bool Passed, string Detail);
 
-/// <summary>Bulletin de résultats d'un compte fictif, pour juger si les agents méritent le réel.</summary>
+/// <summary>
+/// Bulletin des agents, calculé sur un compte « miroir du réel » : il rejoue chaque trade des agents
+/// comme le ferait le vrai compte Coinbase. Seuls les achats comptent (en réel : comptant, sans levier
+/// ni vente à découvert), avec une mise fixe et les frais du comptant (≈ 1,3 % l'aller-retour, glissement
+/// compris). Les ventes à découvert des agents sont ignorées. Le compte à levier fictif (frais de type
+/// futures, beaucoup plus faibles) ne sert plus à juger le passage au réel.
+/// </summary>
 public sealed record AgentScorecard(
     int Trades,
     int Wins,
@@ -194,69 +200,91 @@ public sealed record AgentScorecard(
     int Liquidations,
     double DaysCovered,
     IReadOnlyList<(string Product, double NetProfitLoss, int Trades)> ByProduct,
-    IReadOnlyList<ScorecardCriterion> Criteria)
+    IReadOnlyList<ScorecardCriterion> Criteria,
+    int IgnoredShorts = 0,
+    double AverageNetFraction = 0,
+    double RoundTripCost = 0.013)
 {
     public int PassedCriteria => Criteria.Count(criterion => criterion.Passed);
     public bool ReadyForReal => Criteria.Count > 0 && Criteria.All(criterion => criterion.Passed);
 
     public string Verdict => ReadyForReal
-        ? "Les agents remplissent tous les critères : tu peux envisager le réel avec un petit budget."
+        ? "Les agents remplissent tous les critères sur le compte miroir du réel : tu peux envisager le réel avec un petit budget."
         : $"Pas encore prêts pour le réel : {PassedCriteria} critère(s) sur {Criteria.Count}.";
 
-    public const int MinimumTrades = 30;
-    public const double MinimumDays = 7;
-    public const double MinimumProfitFactor = 1.2;
+    /// <summary>Achats terminés exigés (un échantillon de 30 se remplit trop facilement par chance).</summary>
+    public const int MinimumTrades = 100;
+    public const double MinimumDays = 30;
+    public const double MinimumProfitFactor = 1.3;
+    /// <summary>Gain moyen net exigé par achat, frais du comptant déduits (0,003 = +0,3 %).</summary>
+    public const double MinimumAverageNet = 0.003;
     public const double MaximumDrawdownAllowed = 0.15;
 
-    public static AgentScorecard Compute(
-        IReadOnlyList<LeveragedTrade> trades, double initialCash, double equity, DateTimeOffset now)
+    /// <summary>Aller-retour du comptant Coinbase : 0,60 % à l'achat + 0,60 % à la vente + 0,05 % de glissement de chaque côté.</summary>
+    public const double SpotRoundTripCost = 0.013;
+    /// <summary>Mise de chaque achat du compte miroir.</summary>
+    public const double MirrorStake = 100;
+    /// <summary>Capital du compte miroir (10 mises) : la pire baisse se mesure sur ce capital.</summary>
+    public const double MirrorCapital = 1_000;
+
+    /// <summary>Résultat net d'un achat rejoué au comptant (fraction de la mise, frais déduits).</summary>
+    public static double SpotNetFraction(LeveragedTrade trade, double roundTripCost = SpotRoundTripCost) =>
+        trade.EntryPrice > 0 && trade.ExitPrice > 0 ? trade.ExitPrice / trade.EntryPrice - 1 - roundTripCost : -roundTripCost;
+
+    public static AgentScorecard Compute(IReadOnlyList<LeveragedTrade> trades, DateTimeOffset now,
+        double roundTripCost = SpotRoundTripCost)
     {
         ArgumentNullException.ThrowIfNull(trades);
-        var ordered = trades.OrderBy(trade => trade.ClosedAt).ToList();
-        var wins = ordered.Where(trade => trade.NetProfitLoss > 0).ToList();
-        var losses = ordered.Where(trade => trade.NetProfitLoss <= 0).ToList();
-        var grossWin = wins.Sum(trade => trade.NetProfitLoss);
-        var grossLoss = -losses.Sum(trade => trade.NetProfitLoss);
-        var net = ordered.Sum(trade => trade.NetProfitLoss);
+        if (!double.IsFinite(roundTripCost) || roundTripCost < 0) roundTripCost = SpotRoundTripCost;
+        var all = trades.OrderBy(trade => trade.ClosedAt).ToList();
+        var buys = all.Where(trade => trade.Side == TradeSide.Long).ToList();
+        var ignoredShorts = all.Count - buys.Count;
+        var results = buys.Select(trade => (Trade: trade, Net: SpotNetFraction(trade, roundTripCost) * MirrorStake)).ToList();
+        var wins = results.Where(item => item.Net > 0).ToList();
+        var losses = results.Where(item => item.Net <= 0).ToList();
+        var grossWin = wins.Sum(item => item.Net);
+        var grossLoss = -losses.Sum(item => item.Net);
+        var net = results.Sum(item => item.Net);
 
-        double peak = initialCash, running = initialCash, drawdown = 0;
-        foreach (var trade in ordered)
+        double peak = MirrorCapital, running = MirrorCapital, drawdown = 0;
+        foreach (var item in results)
         {
-            running += trade.NetProfitLoss;
+            running += item.Net;
             peak = Math.Max(peak, running);
             if (peak > 0) drawdown = Math.Max(drawdown, (peak - running) / peak);
         }
-        if (peak > 0 && equity < peak) drawdown = Math.Max(drawdown, (peak - equity) / peak);
 
-        var days = ordered.Count == 0 ? 0 : Math.Max(0, (now - ordered.Min(trade => trade.OpenedAt)).TotalDays);
+        var days = buys.Count == 0 ? 0 : Math.Max(0, (now - buys.Min(trade => trade.OpenedAt)).TotalDays);
         var profitFactor = grossLoss <= 0 ? (grossWin > 0 ? double.PositiveInfinity : 0) : grossWin / grossLoss;
-        var liquidations = ordered.Count(trade => trade.Reason == LeveragedExitReason.Liquidation);
-        var returnFraction = initialCash <= 0 ? 0 : equity / initialCash - 1;
+        var liquidations = all.Count(trade => trade.Reason == LeveragedExitReason.Liquidation);
+        var averageNet = results.Count == 0 ? 0 : results.Average(item => item.Net) / MirrorStake;
 
-        var byProduct = ordered.GroupBy(trade => trade.Product, StringComparer.OrdinalIgnoreCase)
-            .Select(group => (group.Key, group.Sum(trade => trade.NetProfitLoss), group.Count()))
+        var byProduct = results.GroupBy(item => item.Trade.Product, StringComparer.OrdinalIgnoreCase)
+            .Select(group => (group.Key, group.Sum(item => item.Net), group.Count()))
             .OrderByDescending(item => item.Item2)
             .ToList();
 
         var criteria = new List<ScorecardCriterion>
         {
-            new($"Au moins {MinimumTrades} trades terminés", ordered.Count >= MinimumTrades, $"{ordered.Count} trade(s)"),
+            new($"Au moins {MinimumTrades} achats terminés", buys.Count >= MinimumTrades,
+                $"{buys.Count} achat(s)" + (ignoredShorts > 0 ? $", {ignoredShorts} vente(s) à découvert ignorée(s)" : "")),
             new($"Au moins {MinimumDays:0} jours d'essai", days >= MinimumDays, $"{days:0.#} jour(s)"),
-            new("Gagnant après frais", net > 0, $"{net:+0.00;-0.00;0.00} €"),
+            new($"Gagnant après frais du comptant ({roundTripCost:P1} l'aller-retour)", net > 0, $"{net:+0.00;-0.00;0.00} € pour {MirrorStake:0} € par achat"),
+            new($"Gain moyen ≥ {MinimumAverageNet:+0.0%} par achat, frais déduits", averageNet >= MinimumAverageNet, $"{averageNet:+0.00%;-0.00%;0.00%}"),
             new($"Gains ≥ {MinimumProfitFactor:0.0} × pertes", profitFactor >= MinimumProfitFactor,
                 double.IsPositiveInfinity(profitFactor) ? "aucune perte" : $"{profitFactor:0.00} ×"),
-            new($"Pire baisse ≤ {MaximumDrawdownAllowed:P0}", drawdown <= MaximumDrawdownAllowed, $"{drawdown:P1}"),
+            new($"Pire baisse ≤ {MaximumDrawdownAllowed:P0} d'un compte de {MirrorCapital:0} €", drawdown <= MaximumDrawdownAllowed, $"{drawdown:P1}"),
             new("Aucune liquidation", liquidations == 0, $"{liquidations} liquidation(s)")
         };
 
         return new AgentScorecard(
-            ordered.Count, wins.Count, ordered.Count == 0 ? 0 : (double)wins.Count / ordered.Count,
-            net, returnFraction,
+            buys.Count, wins.Count, buys.Count == 0 ? 0 : (double)wins.Count / buys.Count,
+            net, net / MirrorCapital,
             wins.Count == 0 ? 0 : grossWin / wins.Count,
             losses.Count == 0 ? 0 : -grossLoss / losses.Count,
             profitFactor, drawdown,
-            ordered.Count == 0 ? 0 : ordered.Max(trade => trade.NetProfitLoss),
-            ordered.Count == 0 ? 0 : ordered.Min(trade => trade.NetProfitLoss),
-            liquidations, days, byProduct, criteria);
+            results.Count == 0 ? 0 : results.Max(item => item.Net),
+            results.Count == 0 ? 0 : results.Min(item => item.Net),
+            liquidations, days, byProduct, criteria, ignoredShorts, averageNet, roundTripCost);
     }
 }

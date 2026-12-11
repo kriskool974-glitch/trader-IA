@@ -327,7 +327,9 @@ public static class AgentHierarchy
             riskReason = (riskReason == "Rien à signaler." ? "" : riskReason + " ") + fees.Reason;
         }
         final = Math.Clamp(final, -1, 1);
-        if (!marketOpen) final = Math.Clamp(final, -0.24, 0.24);
+        // Marché fermé ou veto du risque : aucune nouvelle entrée possible, quel que soit l'avis de départ
+        // (les seuils d'entrée commencent à 25 %). Une position ouverte peut toujours être fermée.
+        if (!marketOpen || veto) final = Math.Clamp(final, -0.24, 0.24);
 
         var stance = final >= 0.25 ? AgentStance.Buy : final <= -0.25 ? AgentStance.Sell : AgentStance.Neutral;
         var summary = stance switch
@@ -337,7 +339,7 @@ public static class AgentHierarchy
             _ => "Avis des agents : ATTENDRE."
         };
         if (!marketOpen) summary += " Marché fermé pour l'instant.";
-        if (veto) summary += " Bloqué par sécurité : risque trop élevé.";
+        if (veto) summary += " Aucune entrée : risque trop élevé (veto du gardien du risque).";
         var opinions = council.Opinions.Append(news).ToList();
         return new HierarchyVerdict(council, news, chief, chiefScore, chiefReason, final, strategist, veto, riskReason,
             new AgentVerdict(opinions, stance, final, summary));

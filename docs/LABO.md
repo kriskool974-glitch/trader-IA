@@ -19,4 +19,4 @@ Conclusion : aucune règle n'a un avantage prouvé après frais. La tendance de 
 est la moins mauvaise, surtout grâce à la vente pendant une longue baisse : elle devient un
 agent parmi d'autres (« Agent tendance de fond »), pas une stratégie à suivre seule.
 Les agents restent en argent fictif ; le compte réel reste verrouillé tant que le bulletin
-des agents n'a pas rempli ses 6 critères.
+des agents (compte miroir du réel depuis la 2.6) n'a pas rempli ses 7 critères.

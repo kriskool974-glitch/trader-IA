@@ -43,21 +43,25 @@ public sealed record AgentLearningState(
     IReadOnlyList<AgentTrackRecord> Records,
     IReadOnlyList<AgentPendingCall> Pending);
 
+/// <param name="Horizon">Délai avant notation ; absent = horizon par défaut du suivi (30 min).</param>
 public sealed record AgentPendingCall(
     string Product,
     DateTimeOffset At,
     double Price,
-    IReadOnlyList<AgentOpinion> Opinions);
+    IReadOnlyList<AgentOpinion> Opinions,
+    TimeSpan? Horizon = null);
 
 /// <summary>
 /// Les agents s'améliorent : chaque avis d'achat ou de vente est noté au bout d'un horizon
 /// (30 min par défaut). Un avis est juste si le prix a bougé dans son sens de plus que le seuil
 /// (la moitié des frais aller-retour), faux s'il a bougé de plus que le seuil dans l'autre sens.
 /// Les poids qui en sortent orientent le conseil d'agents.
+/// Chaque agent est noté sur son propre horizon : l'agent tendance de fond (bougies journalières)
+/// est vérifié 24 h après son avis, au plus une fois par jour et par marché (pas de notes qui se chevauchent).
 /// </summary>
 public sealed class AgentPerformanceTracker
 {
-    public const int MaximumPending = 400;
+    public const int MaximumPending = 800;
     private readonly object _sync = new();
     private readonly Dictionary<string, (int Correct, int Wrong)> _records = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<double>> _recent = new(StringComparer.Ordinal);
@@ -74,6 +78,18 @@ public sealed class AgentPerformanceTracker
     }
 
     public TimeSpan Horizon { get; }
+
+    /// <summary>Horizon propre à certains agents (les autres sont notés à <see cref="Horizon"/>).</summary>
+    public static IReadOnlyDictionary<string, TimeSpan> AgentHorizons { get; } =
+        new Dictionary<string, TimeSpan>(StringComparer.Ordinal)
+        {
+            [AgentCouncil.DeepTrendAgent] = TimeSpan.FromHours(24)
+        };
+
+    /// <summary>Horizon de notation d'un agent.</summary>
+    public TimeSpan HorizonFor(string agent) =>
+        AgentHorizons.TryGetValue(agent, out var horizon) ? horizon : Horizon;
+
     public double Threshold { get; }
     public TimeSpan Spacing { get; }
 
@@ -85,22 +101,41 @@ public sealed class AgentPerformanceTracker
         get { lock (_sync) return _pending.Count; }
     }
 
-    /// <summary>Enregistre les avis d'un conseil (au plus un par marché toutes les 5 minutes).</summary>
+    /// <summary>
+    /// Enregistre les avis d'un conseil : au plus un par marché toutes les 5 minutes pour les agents
+    /// rapides, et un par marché et par horizon pour les agents lents (tendance de fond : 1 par 24 h).
+    /// </summary>
     public bool Record(string product, AgentVerdict verdict, double price, DateTimeOffset now)
     {
         if (string.IsNullOrWhiteSpace(product) || verdict is null || !double.IsFinite(price) || price <= 0) return false;
-        var calls = verdict.Opinions
+        var groups = verdict.Opinions
             .Where(opinion => opinion.Stance is AgentStance.Buy or AgentStance.Sell)
+            .GroupBy(opinion => HorizonFor(opinion.Agent))
             .ToList();
-        if (calls.Count == 0) return false;
+        if (groups.Count == 0) return false;
+        var recorded = false;
         lock (_sync)
         {
-            if (_pending.Any(item => item.Product.Equals(product, StringComparison.OrdinalIgnoreCase) &&
-                                     now - item.At < Spacing)) return false;
-            _pending.Add(new AgentPendingCall(product, now, price, calls));
-            if (_pending.Count > MaximumPending) _pending.RemoveRange(0, _pending.Count - MaximumPending);
-            return true;
+            foreach (var group in groups)
+            {
+                var horizon = group.Key;
+                var standard = horizon == Horizon;
+                var spacing = standard ? Spacing : horizon;
+                if (_pending.Any(item => item.Product.Equals(product, StringComparison.OrdinalIgnoreCase) &&
+                                         (item.Horizon ?? Horizon) == horizon &&
+                                         now - item.At < spacing)) continue;
+                _pending.Add(new AgentPendingCall(product, now, price, group.ToList(), standard ? null : horizon));
+                recorded = true;
+            }
+            // Trop d'avis en attente : on retire d'abord les plus anciens avis rapides, pour ne pas
+            // perdre les avis lents (24 h) qui sont forcément les plus anciens.
+            while (_pending.Count > MaximumPending)
+            {
+                var oldest = _pending.FindIndex(item => item.Horizon is null);
+                _pending.RemoveAt(oldest >= 0 ? oldest : 0);
+            }
         }
+        return recorded;
     }
 
     /// <summary>Note les avis arrivés à échéance. Retourne le nombre d'avis notés.</summary>
@@ -113,8 +148,9 @@ public sealed class AgentPerformanceTracker
             for (var index = _pending.Count - 1; index >= 0; index--)
             {
                 var call = _pending[index];
-                if (now - call.At < Horizon) continue;
-                if (now - call.At > Horizon * 4)
+                var horizon = call.Horizon ?? Horizon;
+                if (now - call.At < horizon) continue;
+                if (now - call.At > horizon * 4)
                 {
                     _pending.RemoveAt(index);
                     continue;
@@ -215,7 +251,7 @@ public sealed class AgentPerformanceTracker
             _pending.Clear();
             _pending.AddRange(state.Pending.Where(call =>
                     !string.IsNullOrWhiteSpace(call.Product) && double.IsFinite(call.Price) && call.Price > 0 &&
-                    call.Opinions is not null)
+                    call.Opinions is not null && (call.Horizon is null || call.Horizon > TimeSpan.Zero))
                 .TakeLast(MaximumPending));
         }
         return true;

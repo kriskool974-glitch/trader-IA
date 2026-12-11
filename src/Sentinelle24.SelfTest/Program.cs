@@ -986,6 +986,50 @@ using (var coinbaseConsensus = JsonDocument.Parse(
     Check(restored.TryRestore(tracker.Export()) && restored.Records().Single(record => record.Agent == AgentCouncil.TrendAgent).Paused,
         "Bulletin des agents : la pause et l'historique récent sont conservés à la fermeture de l'appli");
 }
+// --- Trader IA 2.6 (audit) : vrai veto du risque, tendance de fond notée sur 24 h ---
+{
+    AgentOpinion Op(string agent, AgentStance stance, double strength) => new(agent, stance, strength, "test");
+    var noNews = new AgentOpinion(NewsAgent.Name, AgentStance.Neutral, 0, "rien", true);
+    var maxBull = new AgentVerdict(new[]
+    {
+        Op(AgentCouncil.BookAgent, AgentStance.Buy, 1), Op(AgentCouncil.ConsensusAgent, AgentStance.Buy, 1),
+        Op(AgentCouncil.TrendAgent, AgentStance.Buy, 1), Op(AgentCouncil.MonitorAgent, AgentStance.Buy, 1),
+        Op(AgentCouncil.RiskAgent, AgentStance.Caution, 1), Op(AgentCouncil.FeeAgent, AgentStance.Neutral, 0)
+    }, AgentStance.Buy, 1, "conseil");
+    var blocked = AgentHierarchy.Decide(maxBull, AssetClass.Crypto, noNews, true);
+    var vetoNow = new DateTimeOffset(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
+    var emptyBook = new LeveragedPaperBook("Agents IA", 10_000);
+    Check(blocked.RiskVeto && Math.Abs(blocked.FinalScore) < 0.25 && blocked.Final.Stance == AgentStance.Neutral &&
+          AgentTrader.Decide(blocked.Final, "BTC-EUR", emptyBook, AgentTraderSettings.Active, vetoNow, null) is null,
+        "Veto du risque : aucune entrée même quand tous les agents sont à 100 % (mode actif compris)");
+
+    var learn = new AgentPerformanceTracker(TimeSpan.FromMinutes(30), 0.0065, TimeSpan.FromMinutes(5));
+    var start = new DateTimeOffset(2026, 12, 11, 0, 0, 0, TimeSpan.Zero);
+    var calls = new AgentVerdict(new[]
+    {
+        Op(AgentCouncil.TrendAgent, AgentStance.Buy, 0.6), Op(AgentCouncil.DeepTrendAgent, AgentStance.Buy, 0.5)
+    }, AgentStance.Buy, 0.5, "test");
+    var first = learn.Record("BTC-EUR", calls, 100, start);
+    var again = learn.Record("BTC-EUR", calls, 100, start.AddMinutes(10));
+    var pendingAfter = learn.PendingCount;
+    // À 30 min, le prix a baissé (la tendance courte a tort) ; la tendance de fond n'est pas encore notée.
+    learn.Resolve(_ => 99, start.AddMinutes(41));
+    var early = learn.Records().ToDictionary(r => r.Agent);
+    // À 24 h, le prix a monté de 3 % : la tendance de fond a raison.
+    learn.Resolve(_ => 103, start.AddHours(24.5));
+    var late = learn.Records().ToDictionary(r => r.Agent);
+    var restoredHorizon = new AgentPerformanceTracker();
+    restoredHorizon.TryRestore(learn.Export());
+    Check(first && again && pendingAfter == 3 && learn.HorizonFor(AgentCouncil.DeepTrendAgent) == TimeSpan.FromHours(24) &&
+          early[AgentCouncil.TrendAgent].Wrong == 2 && early[AgentCouncil.DeepTrendAgent].Judged == 0 &&
+          late[AgentCouncil.DeepTrendAgent].Correct == 1 && late[AgentCouncil.DeepTrendAgent].Wrong == 0 &&
+          learn.PendingCount == 0,
+        "Notation : tendance de fond jugée à 24 h (une fois par jour), les agents rapides à 30 min");
+    var reloaded = new AgentPerformanceTracker();
+    learn.Record("ETH-EUR", calls, 100, start.AddDays(2));
+    Check(reloaded.TryRestore(learn.Export()) && reloaded.Export().Pending.Any(p => p.Horizon == TimeSpan.FromHours(24)),
+        "Notation : l'horizon de 24 h est conservé à la fermeture de l'appli");
+}
 // --- Étape 4 : barrière réelle Coinbase (verrouillée), signature JWT, bulletin des agents ---
 {
     var gateNow = new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero);
@@ -1092,19 +1136,34 @@ using (var coinbaseConsensus = JsonDocument.Parse(
             !method.Name.Contains("Convert", StringComparison.OrdinalIgnoreCase)),
         "Client Coinbase : aucune méthode de retrait, transfert ou conversion");
 
-    var t0 = gateNow.AddDays(-10);
-    var sampleTrades = Enumerable.Range(0, 32).Select(i => new LeveragedTrade(
-        i % 2 == 0 ? "BTC-EUR" : "ETH-EUR", TradeSide.Long, 2, 100, 100, 101,
-        i % 3 == 0 ? -5 : 8, i % 3 == 0 ? LeveragedExitReason.StopLoss : LeveragedExitReason.TakeProfit,
-        t0.AddHours(i * 6), t0.AddHours(i * 6 + 2), "Agents IA")).ToList();
-    var card = AgentScorecard.Compute(sampleTrades, 10_000, 10_000 + sampleTrades.Sum(t => t.NetProfitLoss), gateNow);
-    var emptyCard = AgentScorecard.Compute(Array.Empty<LeveragedTrade>(), 10_000, 10_000, gateNow);
-    Check(card.Trades == 32 && card.Wins == 21 && Math.Abs(card.NetProfitLoss - (21 * 8 - 11 * 5)) < 1e-9 &&
-          card.ReadyForReal && card.ByProduct.Count == 2 &&
-          !emptyCard.ReadyForReal && emptyCard.Verdict.StartsWith("Pas encore", StringComparison.Ordinal),
-        "Bulletin des agents : gains, taux de réussite, critères pour envisager le réel");
+    // Compte miroir du réel : 120 achats sur 40 jours, +3 % (gagnant) ou −2,5 % (perdant) avant frais,
+    // plus des ventes à découvert très gagnantes qui ne doivent PAS compter (impossibles en réel).
+    var t0 = gateNow.AddDays(-40);
+    var sampleTrades = Enumerable.Range(0, 120).Select(i => new LeveragedTrade(
+        i % 2 == 0 ? "BTC-EUR" : "ETH-EUR", TradeSide.Long, 2, 100, 100, i % 3 == 0 ? 97.5 : 103,
+        i % 3 == 0 ? -5 : 6, i % 3 == 0 ? LeveragedExitReason.StopLoss : LeveragedExitReason.TakeProfit,
+        t0.AddHours(i * 7), t0.AddHours(i * 7 + 2), "Agents IA")).ToList();
+    var shorts = Enumerable.Range(0, 10).Select(i => new LeveragedTrade("SOL-EUR", TradeSide.Short, 2, 100, 100, 90, 20,
+        LeveragedExitReason.TakeProfit, t0.AddHours(i), t0.AddHours(i + 1), "Agents IA")).ToList();
+    var card = AgentScorecard.Compute(sampleTrades.Concat(shorts).ToList(), gateNow);
+    var emptyCard = AgentScorecard.Compute(Array.Empty<LeveragedTrade>(), gateNow);
+    // 80 gagnants à +3 % − 1,3 % = +1,70 €, 40 perdants à −2,5 % − 1,3 % = −3,80 € (mise 100 €).
+    Check(card.Trades == 120 && card.Wins == 80 && card.IgnoredShorts == 10 &&
+          Math.Abs(card.NetProfitLoss - (80 * 1.7 - 40 * 3.8)) < 1e-6 && !card.ReadyForReal &&
+          card.Criteria.Count == 7 && !emptyCard.ReadyForReal && emptyCard.Verdict.StartsWith("Pas encore", StringComparison.Ordinal),
+        "Bulletin (miroir du réel) : achats seulement, frais du comptant 1,3 % : un trade à +3 % ne rapporte que 1,70 €");
+    var fewTrades = AgentScorecard.Compute(sampleTrades.Take(32).Select(t => t with { ExitPrice = 106 }).ToList(), gateNow);
+    Check(!fewTrades.ReadyForReal && fewTrades.NetProfitLoss > 0 &&
+          fewTrades.Criteria.Any(c => !c.Passed && c.Label.Contains("100 achats", StringComparison.Ordinal)),
+        "Bulletin (miroir du réel) : 32 trades gagnants ne suffisent plus (100 achats et 30 jours exigés)");
+    var good = AgentScorecard.Compute(sampleTrades.Select(t => t with { ExitPrice = t.ExitPrice > 100 ? 105 : 98 }).ToList(), gateNow);
+    Check(good.ReadyForReal && good.AverageNetFraction >= AgentScorecard.MinimumAverageNet,
+        "Bulletin (miroir du réel) : rempli seulement avec un vrai gain moyen après frais du comptant");
+    var futuresOnly = AgentScorecard.Compute(shorts, gateNow);
+    Check(futuresOnly.Trades == 0 && !futuresOnly.ReadyForReal,
+        "Bulletin (miroir du réel) : des ventes à découvert gagnantes ne permettent pas de passer au réel");
     var liquidated = sampleTrades.Append(sampleTrades[0] with { NetProfitLoss = -100, Reason = LeveragedExitReason.Liquidation }).ToList();
-    Check(!AgentScorecard.Compute(liquidated, 10_000, 10_000, gateNow).ReadyForReal,
+    Check(!AgentScorecard.Compute(liquidated.Select(t => t with { ExitPrice = t.ExitPrice > 100 ? 105 : 98 }).ToList(), gateNow).ReadyForReal,
         "Bulletin des agents : une liquidation suffit à refuser le réel");
 }
 

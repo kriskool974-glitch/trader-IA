@@ -487,7 +487,7 @@ public sealed partial class MainForm
 
         if (_accountTab == "Réel")
         {
-            var scorecard = AgentScorecard.Compute(_agentBook.Trades, _agentBook.InitialCash, _agentBook.Equity, DateTimeOffset.Now);
+            var scorecard = AgentScorecard.Compute(_agentBook.Trades, DateTimeOffset.Now);
             var locked = TextPanel(
                 "COMPTE RÉEL COINBASE — VERROUILLÉ\n\n" +
                 $"Mode actuel : {LiveModeLabel(_liveGate.EffectiveMode)}. Les agents IA achètent et vendent en argent fictif " +
@@ -499,7 +499,8 @@ public sealed partial class MainForm
                 $"{_liveGate.Settings.MaximumOpenPositions} positions ouvertes ;\n" +
                 "• aperçu Coinbase (frais et prix réels) avant chaque ordre, comptant en euros uniquement, sans levier ;\n" +
                 "• bouton d'arrêt d'urgence.\n\n" +
-                $"Bulletin des agents : {scorecard.Verdict}\n" +
+                "Bulletin des agents (compte miroir du réel : achats seulement, 100 € par achat, frais du comptant " +
+                $"{scorecard.RoundTripCost:P1} l'aller-retour) : {scorecard.Verdict}\n" +
                 string.Join("\n", scorecard.Criteria.Select(criterion =>
                     $"{(criterion.Passed ? "✓" : "✗")} {criterion.Label} — {criterion.Detail}")));
             layout.Controls.Add(locked, 0, 1);
@@ -540,8 +541,7 @@ public sealed partial class MainForm
         var list = new List<CardListControl.Card>();
         if (_accountTab == "Agents IA")
         {
-            list.AddRange(ScorecardCards(AgentScorecard.Compute(
-                _agentBook.Trades, _agentBook.InitialCash, _agentBook.Equity, DateTimeOffset.Now)));
+            list.AddRange(ScorecardCards(AgentScorecard.Compute(_agentBook.Trades, DateTimeOffset.Now)));
             list.AddRange(AgentTrackRecordCards());
         }
         foreach (var position in book.Positions)
@@ -627,10 +627,12 @@ public sealed partial class MainForm
         var cards = new List<CardListControl.Card>
         {
             new("IA", "BULLETIN DES AGENTS",
-                scorecard.Trades == 0
-                    ? "Aucun trade terminé pour l'instant."
-                    : $"{scorecard.Trades} trades • réussite {scorecard.WinRate:P0} • gain moyen {FormatProfitLoss(scorecard.AverageWin)} • " +
-                      $"perte moyenne {FormatProfitLoss(scorecard.AverageLoss)} • pire baisse {scorecard.MaximumDrawdownFraction:P1}",
+                (scorecard.Trades == 0
+                    ? "Aucun achat terminé pour l'instant."
+                    : $"{scorecard.Trades} achats rejoués comme en réel (100 € chacun, frais du comptant {scorecard.RoundTripCost:P1}) • " +
+                      $"réussite {scorecard.WinRate:P0} • gain moyen {FormatProfitLoss(scorecard.AverageWin)} • " +
+                      $"perte moyenne {FormatProfitLoss(scorecard.AverageLoss)} • pire baisse {scorecard.MaximumDrawdownFraction:P1}") +
+                (scorecard.IgnoredShorts > 0 ? $" • {scorecard.IgnoredShorts} vente(s) à découvert non comptée(s) : impossibles en réel" : ""),
                 Muted,
                 FormatProfitLoss(scorecard.NetProfitLoss),
                 scorecard.NetProfitLoss < 0 ? Negative : Positive,
