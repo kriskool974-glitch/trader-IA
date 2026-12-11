@@ -9,7 +9,8 @@ public enum AgentStance
 }
 
 /// <summary>Avis d'un agent IA, écrit pour être lu par un humain.</summary>
-public sealed record AgentOpinion(string Agent, AgentStance Stance, double Strength, string Reason)
+/// <param name="Abstains">L'agent n'a pas encore ses données : il ne compte pas dans la moyenne.</param>
+public sealed record AgentOpinion(string Agent, AgentStance Stance, double Strength, string Reason, bool Abstains = false)
 {
     public string StanceLabel => Stance switch
     {
@@ -89,7 +90,7 @@ public static class AgentCouncil
             weights is not null && weights.TryGetValue(agent, out var weight) && double.IsFinite(weight)
                 ? Math.Clamp(weight, 0.1, 3)
                 : 1;
-        var directional = opinions.Where(opinion => DirectionalAgents.Contains(opinion.Agent)).ToList();
+        var directional = opinions.Where(opinion => DirectionalAgents.Contains(opinion.Agent) && !opinion.Abstains).ToList();
         var totalWeight = directional.Sum(opinion => Weight(opinion.Agent));
         var score = directional.Sum(opinion => Weight(opinion.Agent) * (opinion.Stance switch
         {
@@ -145,7 +146,7 @@ public static class AgentCouncil
     {
         var closes = context.DailyCloses?.Where(price => double.IsFinite(price) && price > 0).ToList();
         if (closes is null || closes.Count < 60)
-            return new AgentOpinion(DeepTrendAgent, AgentStance.Neutral, 0, "Historique journalier pas encore chargé.");
+            return new AgentOpinion(DeepTrendAgent, AgentStance.Neutral, 0, "Historique journalier pas encore chargé.", Abstains: true);
         var fast = Indicators.Ema(closes, 20)[^1];
         var slow = Indicators.Ema(closes, 50)[^1];
         var gap = Math.Abs(fast / slow - 1);
