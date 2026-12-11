@@ -1853,7 +1853,7 @@ try
             "Accueil simple : pilote, cours Coinbase et frais expliqués en clair");
         Check(
             typeof(MainForm).GetField("_simpleNavButtons", BindingFlags.Instance | BindingFlags.NonPublic)
-                ?.GetValue(form) is List<Button> simpleButtons && simpleButtons.Count == 9 && simpleButtons.Any(button => button.Text.Contains("COMPTES")) &&
+                ?.GetValue(form) is List<Button> simpleButtons && simpleButtons.Count == 10 && simpleButtons.Any(button => button.Text.Contains("TOP 15")) && simpleButtons.Any(button => button.Text.Contains("COMPTES")) &&
             simpleButtons.Any(button => button.Text.Contains("CONSEIL IA")) &&
             simpleButtons.Any(button => button.Text.Contains("MARCHÉS")) &&
             simpleButtons.Any(button => button.Text.Contains("MODE RAPIDE")) &&

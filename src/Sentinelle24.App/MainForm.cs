@@ -508,6 +508,7 @@ public sealed partial class MainForm : Form
         _quoteTimer.Tick += (_, _) => RefreshHeaderClock();
         _analysisTimer.Tick += async (_, _) => await RunAutonomousAnalysisAsync();
         _quoteTimer.Tick += async (_, _) => await RunDailyRadarIfDueAsync();
+        _quoteTimer.Tick += async (_, _) => await RunBackgroundAnalysisIfStaleAsync();
         Shown += async (_, _) =>
         {
             await RefreshLiveQuotesAsync(true);

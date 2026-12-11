@@ -8,6 +8,7 @@ public sealed partial class MainForm
     private async Task AnalyseAsync()
     {
         if (_cts is not null) return;
+        _lastAnalysisStarted = DateTimeOffset.UtcNow;
         using var currentCts = new CancellationTokenSource();
         _cts = currentCts;
         _analysisRefreshInProgress = true;
@@ -119,7 +120,7 @@ public sealed partial class MainForm
         {
             AppLog.Write(exception, "Analyse générale");
             _status.Text = "Analyse impossible : " + FriendlyError(exception);
-            if (!CaptureMode) MessageBox.Show(
+            if (!CaptureMode && !_quietAnalysis) MessageBox.Show(
                 FriendlyError(exception) + "\n\nVérifiez la connexion Internet puis réessayez.",
                 "GoldenEye24 — analyse impossible",
                 MessageBoxButtons.OK,
@@ -132,6 +133,29 @@ public sealed partial class MainForm
             SetBusy(false);
             UpdatePriorityCard();
             if (_closeRequested) Close();
+        }
+    }
+
+    private DateTimeOffset _lastAnalysisStarted;
+    private bool _quietAnalysis;
+    private static readonly TimeSpan BackgroundAnalysisInterval = TimeSpan.FromMinutes(15);
+
+    /// <summary>
+    /// Le Top 15 se construit tout seul : une analyse au démarrage puis toutes les 15 minutes,
+    /// sans fenêtre d'erreur (une analyse ne passe aucun ordre ; le pilote garde ses propres règles).
+    /// </summary>
+    private async Task RunBackgroundAnalysisIfStaleAsync()
+    {
+        if (CaptureMode || _cts is not null || _closeRequested) return;
+        if (DateTimeOffset.UtcNow - _lastAnalysisStarted < BackgroundAnalysisInterval) return;
+        _quietAnalysis = true;
+        try
+        {
+            await AnalyseAsync();
+        }
+        finally
+        {
+            _quietAnalysis = false;
         }
     }
 

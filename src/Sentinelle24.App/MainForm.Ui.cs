@@ -294,6 +294,7 @@ public sealed partial class MainForm
             ("⇅  MARCHÉS", MarketsPageIndex),
             ("⚡  MODE RAPIDE", QuickTradePageIndex),
             ("◆  CONSEIL IA", AdvicePageIndex),
+            ("▥  TOP 15", 1),
             ("◎  MONITEUR IA", MonitorPageIndex),
             ("▦  COMPTES", AccountsPageIndex),
             ("☷  MES POSITIONS", 7),
@@ -776,7 +777,8 @@ public sealed partial class MainForm
         page.RowStyles.Add(new RowStyle(SizeType.Absolute, 105));
         page.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         page.RowStyles.Add(new RowStyle(SizeType.Absolute, 112));
-        page.Controls.Add(BuildActionToolbar(_previous, _next, _buy), 0, 0);
+        page.Controls.Add(BuildActionToolbar(_previous, _next, _buy,
+            CreateAsyncNavigateButton("Actualiser le Top 15", AnalyseAsync)), 0, 0);
         var priority = new Panel { Dock = DockStyle.Fill, BackColor = PanelColor, Padding = new Padding(16, 8, 16, 8) };
         priority.Controls.Add(_priorityDetails);
         priority.Controls.Add(_priorityTitle);
