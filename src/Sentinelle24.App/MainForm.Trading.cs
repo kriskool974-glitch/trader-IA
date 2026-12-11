@@ -42,7 +42,7 @@ public sealed partial class MainForm
     private Label? _marketStatus;
 
     private readonly System.Windows.Forms.Timer _fastTimer = new() { Interval = 1_000 };
-    private readonly TickChart _tickChart = new() { Dock = DockStyle.Fill };
+    private readonly TickChart _tickChart = new() { Dock = DockStyle.Fill, Period = ChartPeriods.Find("1 min") };
     private string _quickProduct = "BTC-EUR";
     private MarketQuote? _quickQuote;
     private bool _fastTickRunning;
@@ -54,7 +54,6 @@ public sealed partial class MainForm
     private NumericUpDown? _quickStop;
     private NumericUpDown? _quickTarget;
     private ComboBox? _quickProductBox;
-    private ComboBox? _quickLeverage;
     private readonly List<Button> _intervalButtons = new();
 
 
@@ -236,8 +235,8 @@ public sealed partial class MainForm
         if (_currentMode != OperatingMode.AssistedPaper)
         {
             MessageBox.Show(
-                "Les ordres manuels sont disponibles dans le mode « IA + humain — argent fictif ». " +
-                "Arrêtez d'abord le pilote automatique.",
+                "Mode « IA autonome » : ce sont les agents IA qui achètent et vendent. " +
+                "Choisissez « Contrôle manuel » ou « Manuel + assistance IA » en haut de l'écran pour passer vos propres ordres.",
                 "Trader IA — mode actuel", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return false;
         }
@@ -546,11 +545,13 @@ public sealed partial class MainForm
     private bool IsOpenNow(string product) =>
         !IsTraditional(product) || _assetSnapshots.TryGetValue(product, out var snapshot) && snapshot.IsOpen;
 
+    private IEnumerable<MarketTicker> AllMarketTickers() => _tickers.Concat(MarketClasses
+        .Where(assetClass => assetClass != AssetClass.Crypto)
+        .SelectMany(AssetTickers));
+
     private IEnumerable<MarketTicker> MarketScopeTickers(HashSet<string> held)
     {
-        IEnumerable<MarketTicker> everything = _tickers.Concat(MarketClasses
-            .Where(assetClass => assetClass != AssetClass.Crypto)
-            .SelectMany(AssetTickers));
+        var everything = AllMarketTickers();
         return _marketScope switch
         {
             MarketScopeFavorites => everything.Where(ticker =>
@@ -568,7 +569,11 @@ public sealed partial class MainForm
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         held.UnionWith(_demoLeverage.Positions.Select(position => position.Product));
         held.UnionWith(_agentBook.Positions.Select(position => position.Product));
-        var source = MarketScopeTickers(held);
+        // « Mes positions » montre toutes les positions ouvertes (mes achats, démo, agents),
+        // quelle que soit la classe choisie : sinon l'onglet Actions paraît vide.
+        var source = _marketFilter == "Mes positions"
+            ? AllMarketTickers().DistinctBy(ticker => ticker.Product, StringComparer.OrdinalIgnoreCase)
+            : MarketScopeTickers(held);
         source = _marketFilter switch
         {
             "Hausses" => source.Where(ticker => ticker.Change24hFraction > 0).OrderByDescending(ticker => ticker.Change24hFraction),
@@ -602,6 +607,9 @@ public sealed partial class MainForm
         var loadingTraditional = MarketPageNeedsCatalog && _lastAssetCatalogRefresh == default;
         _marketList.EmptyText = _marketScope switch
         {
+            _ when _marketFilter == "Mes positions" =>
+                "Aucune position ouverte pour l'instant (ni vous, ni le compte démo, ni les agents). " +
+                "Achetez ou vendez depuis une carte : la position apparaîtra ici.",
             MarketScopeFavorites when !loadingTraditional =>
                 "Aucun favori dans ce filtre. Cliquez sur l'étoile ☆ d'un marché (crypto, action, forex…) pour l'ajouter ici.",
             _ when MarketScopeIsCryptoOnly && _tickers.Count == 0 => "Chargement des marchés Coinbase en euros…",
@@ -613,7 +621,11 @@ public sealed partial class MainForm
         _marketStatus.ForeColor = Muted;
         var openCount = rows.Count(row => IsOpenNow(row.Product));
         var updated = _lastAssetCatalogRefresh == default ? "" : $" • actions/forex/indices mis à jour {_lastAssetCatalogRefresh.ToLocalTime():HH:mm:ss}";
-        if (_marketScope == MarketScopeFavorites)
+        if (_marketFilter == "Mes positions")
+        {
+            _marketStatus.Text = $"{rows.Count} position(s) ouverte(s), toutes classes confondues (vous, démo et agents){updated} • argent fictif";
+        }
+        else if (_marketScope == MarketScopeFavorites)
         {
             _marketStatus.Text = $"★ {rows.Count} favori(s) et position(s), toutes classes confondues • {openCount} ouvert(s) maintenant{updated} • " +
                                  "cliquez l'étoile pour ajouter ou retirer • argent fictif";
@@ -644,15 +656,15 @@ public sealed partial class MainForm
 
     private Control BuildQuickTradePage()
     {
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1, BackColor = Background };
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 4, ColumnCount = 1, BackColor = Background };
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 62));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 248));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, QuickOrderBarHeight));
 
-        var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, BackColor = Background };
+        var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, BackColor = Background };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 220));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 330));
         _quickProductBox = new ComboBox
         {
             DropDownStyle = ComboBoxStyle.DropDownList,
@@ -683,35 +695,24 @@ public sealed partial class MainForm
             Text = "…"
         };
         header.Controls.Add(_quickPrice, 1, 0);
-        var intervals = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = Background, Padding = new Padding(0, 16, 0, 0) };
+        layout.Controls.Add(header, 0, 0);
+
+        // Périodes du graphique : 1 s et 5 s en direct, puis bougies de 1 minute à 1 an.
+        var intervals = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = Background, Padding = new Padding(0, 2, 0, 0) };
         _intervalButtons.Clear();
-        foreach (var (label, span) in new[]
-                 {
-                     ("1 s", TimeSpan.FromSeconds(1)), ("5 s", TimeSpan.FromSeconds(5)),
-                     ("1 min", TimeSpan.FromMinutes(1)), ("5 min", TimeSpan.FromMinutes(5))
-                 })
+        foreach (var period in ChartPeriods.All)
         {
-            var button = CreateButton(label, _tickChart.Interval == span);
+            var button = CreateButton(period.Label, _tickChart.Period.Label == period.Label);
             button.AutoSize = false;
-            button.Size = new Size(84, 36);
+            button.Size = new Size(period.Label.Length > 6 ? 92 : 66, 32);
             button.Padding = Padding.Empty;
-            button.Margin = new Padding(0, 0, 8, 0);
-            button.Tag = span;
-            button.Click += (_, _) =>
-            {
-                _tickChart.Interval = span;
-                foreach (var other in _intervalButtons)
-                {
-                    var active = other.Tag is TimeSpan value && value == span;
-                    other.BackColor = active ? Accent : PanelColor2;
-                    other.ForeColor = active ? Background : Foreground;
-                }
-            };
+            button.Margin = new Padding(0, 0, 6, 0);
+            button.Tag = period;
+            button.Click += async (_, _) => await SelectChartPeriodAsync(period);
             _intervalButtons.Add(button);
             intervals.Controls.Add(button);
         }
-        header.Controls.Add(intervals, 2, 0);
-        layout.Controls.Add(header, 0, 0);
+        layout.Controls.Add(intervals, 0, 1);
 
         var middle = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, BackColor = Background };
         middle.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -747,9 +748,9 @@ public sealed partial class MainForm
         agentsHost.Controls.Add(_quickMarketSheet);
         agentsHost.Controls.Add(_quickAgentSummary);
         middle.Controls.Add(agentsHost, 1, 0);
-        layout.Controls.Add(middle, 0, 1);
+        layout.Controls.Add(middle, 0, 2);
 
-        layout.Controls.Add(BuildQuickOrderBar(), 0, 2);
+        layout.Controls.Add(BuildQuickOrderBar(), 0, 3);
 
         _ = StartQuickProductAsync();
         return layout;
@@ -762,30 +763,60 @@ public sealed partial class MainForm
             .Concat(_tickers.Take(40).Select(ticker => ticker.Product))
             .Distinct(StringComparer.OrdinalIgnoreCase);
 
+    private const int QuickOrderBarHeight = 318;
+    private static readonly int[] QuickLeverageChoices = { 1, 2, 3, 5, 10 };
+    private double _quickLeverageValue = 1;
+    private readonly List<Button> _leverageButtons = new();
+    private ComboBox? _quickProtectUnit;
+    private Label? _quickPlan;
+    private Label? _quickStopLabel;
+    private Label? _quickTargetLabel;
+    private ProtectionUnit _quickUnit = ProtectionUnit.Percent;
+
     private Control BuildQuickOrderBar()
     {
-        var bar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 2, BackColor = PanelColor, Padding = new Padding(12, 10, 12, 10) };
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
+        var bar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 3, BackColor = PanelColor, Padding = new Padding(12, 8, 12, 6) };
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 430));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170));
-        bar.RowStyles.Add(new RowStyle(SizeType.Absolute, 160));
+        bar.RowStyles.Add(new RowStyle(SizeType.Absolute, 186));
+        bar.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
         bar.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        var settings = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 4, BackColor = PanelColor };
+        var settings = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 5, BackColor = PanelColor };
         settings.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
         settings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (var row = 0; row < 4; row++) settings.RowStyles.Add(new RowStyle(SizeType.Percent, 25));
+        for (var row = 0; row < 5; row++) settings.RowStyles.Add(new RowStyle(SizeType.Percent, 20));
         _quickAmount = QuickNumeric(2, 1, 1_000_000, Math.Max(_riskSettings.MinimumOrderAmount, (double)_recommendedOrderAmount.Value));
-        _quickTarget = QuickNumeric(2, 0.1, 100, _riskSettings.TakeProfitFraction * 100);
-        _quickStop = QuickNumeric(2, 0.1, 50, _riskSettings.StopLossFraction * 100);
-        settings.Controls.Add(QuickLabel("Montant (€)", Foreground), 0, 0);
+        _quickTarget = QuickNumeric(2, 0.01, 100, _riskSettings.TakeProfitFraction * 100);
+        _quickStop = QuickNumeric(2, 0.01, 50, _riskSettings.StopLossFraction * 100);
+        _quickUnit = ProtectionUnit.Percent;
+        settings.Controls.Add(QuickLabel("Mise (€)", Foreground), 0, 0);
         settings.Controls.Add(_quickAmount, 1, 0);
-        settings.Controls.Add(QuickLabel("Take profit (+%)", Positive), 0, 1);
-        settings.Controls.Add(_quickTarget, 1, 1);
-        settings.Controls.Add(QuickLabel("Stop loss (−%)", Negative), 0, 2);
-        settings.Controls.Add(_quickStop, 1, 2);
-        _quickLeverage = new ComboBox
+
+        // Effet de levier : choix direct x1, x2, x3, x5, x10 (argent fictif).
+        var leverage = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = PanelColor, Margin = Padding.Empty, Padding = new Padding(0, 2, 0, 0) };
+        _leverageButtons.Clear();
+        foreach (var multiple in QuickLeverageChoices.Where(multiple => multiple <= _demoLeverage.Settings.MaximumLeverage))
+        {
+            var button = CreateButton($"x{multiple}", Math.Abs(_quickLeverageValue - multiple) < 0.01);
+            button.AutoSize = false;
+            button.Size = new Size(48, 28);
+            button.Padding = Padding.Empty;
+            button.Margin = new Padding(0, 0, 4, 0);
+            button.Tag = multiple;
+            _toolTip.SetToolTip(button, multiple == 1
+                ? "x1 : achat comptant, sans emprunt. Vous ne pouvez pas perdre plus que la mise."
+                : $"x{multiple} : la position vaut {multiple} fois la mise. Gains et pertes sont multipliés par {multiple}.");
+            button.Click += (_, _) => SelectQuickLeverage(multiple);
+            _leverageButtons.Add(button);
+            leverage.Controls.Add(button);
+        }
+        settings.Controls.Add(QuickLabel("Effet de levier", Gold), 0, 1);
+        settings.Controls.Add(leverage, 1, 1);
+
+        _quickProtectUnit = new ComboBox
         {
             Dock = DockStyle.Fill,
             DropDownStyle = ComboBoxStyle.DropDownList,
@@ -794,11 +825,19 @@ public sealed partial class MainForm
             ForeColor = Foreground,
             Font = new Font("Segoe UI Semibold", 10, FontStyle.Bold)
         };
-        for (var multiple = 1; multiple <= (int)_demoLeverage.Settings.MaximumLeverage; multiple++)
-            _quickLeverage.Items.Add(multiple == 1 ? "x1 (comptant)" : $"x{multiple}");
-        _quickLeverage.SelectedIndex = 0;
-        settings.Controls.Add(QuickLabel("Effet de levier", Gold), 0, 3);
-        settings.Controls.Add(_quickLeverage, 1, 3);
+        _quickProtectUnit.Items.AddRange(new object[] { "en % du prix", "en prix (€)", "en euros gagnés / perdus" });
+        _quickProtectUnit.SelectedIndex = 0;
+        _quickProtectUnit.SelectedIndexChanged += (_, _) => ChangeQuickProtectionUnit();
+        settings.Controls.Add(QuickLabel("Stop / objectif", Foreground), 0, 2);
+        settings.Controls.Add(_quickProtectUnit, 1, 2);
+        _quickStopLabel = QuickLabel("Stop loss (−%)", Negative);
+        _quickTargetLabel = QuickLabel("Take profit (+%)", Positive);
+        settings.Controls.Add(_quickStopLabel, 0, 3);
+        settings.Controls.Add(_quickStop, 1, 3);
+        settings.Controls.Add(_quickTargetLabel, 0, 4);
+        settings.Controls.Add(_quickTarget, 1, 4);
+        foreach (var numeric in new[] { _quickAmount, _quickStop, _quickTarget })
+            numeric.ValueChanged += (_, _) => UpdateQuickPlan();
         bar.Controls.Add(settings, 0, 0);
 
         _quickSell = BigTradeButton("VENDRE", Color.FromArgb(196, 52, 64));
@@ -807,22 +846,41 @@ public sealed partial class MainForm
         _quickBuy.Click += async (_, _) => await QuickBuyAsync();
         bar.Controls.Add(_quickSell, 1, 0);
         bar.Controls.Add(_quickBuy, 2, 0);
-        var side = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, BackColor = PanelColor, Margin = new Padding(8, 0, 0, 0) };
-        side.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        side.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        var side = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1, BackColor = PanelColor, Margin = new Padding(8, 0, 0, 0) };
+        for (var row = 0; row < 3; row++) side.RowStyles.Add(new RowStyle(SizeType.Percent, 33.3f));
+        var aiPlan = CreateButton("✦ Plan des agents IA");
+        aiPlan.Dock = DockStyle.Fill;
+        aiPlan.AutoSize = false;
+        aiPlan.Margin = new Padding(0, 0, 0, 4);
+        aiPlan.Enabled = AiAssistVisible;
+        _toolTip.SetToolTip(aiPlan, "Remplit stop loss et take profit avec les niveaux que proposent les agents (volatilité du marché, frais compris).");
+        aiPlan.Click += (_, _) => ApplyAgentProtectionPlan();
         var ticket = CreateButton("Ticket complet…");
         ticket.Dock = DockStyle.Fill;
         ticket.AutoSize = false;
-        ticket.Margin = new Padding(0, 0, 0, 4);
+        ticket.Margin = new Padding(0, 2, 0, 2);
         ticket.Click += async (_, _) => await OpenTradeTicketAsync(_quickProduct);
         var closeAll = CreateButton("Fermer ma position");
         closeAll.Dock = DockStyle.Fill;
         closeAll.AutoSize = false;
         closeAll.Margin = new Padding(0, 4, 0, 0);
         closeAll.Click += async (_, _) => await QuickCloseAsync();
-        side.Controls.Add(ticket, 0, 0);
-        side.Controls.Add(closeAll, 0, 1);
+        side.Controls.Add(aiPlan, 0, 0);
+        side.Controls.Add(ticket, 0, 1);
+        side.Controls.Add(closeAll, 0, 2);
         bar.Controls.Add(side, 3, 0);
+
+        _quickPlan = new Label
+        {
+            Dock = DockStyle.Fill,
+            ForeColor = Foreground,
+            BackColor = PanelColor2,
+            Font = new Font("Segoe UI", 9.5f),
+            Padding = new Padding(8, 4, 4, 2),
+            Text = "Calcul du plan dès le premier cours…"
+        };
+        bar.Controls.Add(_quickPlan, 0, 1);
+        bar.SetColumnSpan(_quickPlan, 4);
 
         _quickPosition = new Label
         {
@@ -831,9 +889,127 @@ public sealed partial class MainForm
             Font = new Font("Segoe UI", 10.5f),
             TextAlign = ContentAlignment.MiddleLeft
         };
-        bar.Controls.Add(_quickPosition, 0, 1);
+        bar.Controls.Add(_quickPosition, 0, 2);
         bar.SetColumnSpan(_quickPosition, 4);
         return bar;
+    }
+
+    private void SelectQuickLeverage(int multiple)
+    {
+        _quickLeverageValue = multiple;
+        foreach (var button in _leverageButtons)
+        {
+            var active = button.Tag is int value && value == multiple;
+            button.BackColor = active ? Accent : PanelColor2;
+            button.ForeColor = active ? Background : Foreground;
+        }
+        UpdateQuickPlan();
+    }
+
+    private ProtectionInput QuickProtection(bool stop)
+    {
+        var value = (double)(stop ? _quickStop!.Value : _quickTarget!.Value);
+        return new ProtectionInput(true, _quickUnit, _quickUnit == ProtectionUnit.Percent ? value / 100d : value);
+    }
+
+    /// <summary>Change l'unité du stop loss et du take profit en gardant les mêmes niveaux (convertis au cours actuel).</summary>
+    private void ChangeQuickProtectionUnit()
+    {
+        if (_quickProtectUnit is null || _quickStop is null || _quickTarget is null) return;
+        var unit = _quickProtectUnit.SelectedIndex switch { 1 => ProtectionUnit.Price, 2 => ProtectionUnit.Euros, _ => ProtectionUnit.Percent };
+        if (unit == _quickUnit) return;
+        var plan = QuickPlan(TradeSide.Long);
+        _quickUnit = unit;
+        void Set(NumericUpDown numeric, decimal minimum, decimal maximum, int decimals, double value)
+        {
+            numeric.DecimalPlaces = decimals;
+            numeric.Minimum = minimum;
+            numeric.Maximum = maximum;
+            numeric.Increment = decimals >= 2 ? (decimal)Math.Pow(10, -Math.Min(decimals, 4)) * 10 : 1;
+            if (double.IsFinite(value) && value > 0)
+                numeric.Value = Math.Clamp((decimal)Math.Round(value, decimals), minimum, maximum);
+        }
+        var price = plan?.Entry ?? 0;
+        var decimalsForPrice = price >= 1000 ? 2 : price >= 1 ? 4 : 8;
+        switch (unit)
+        {
+            case ProtectionUnit.Price:
+                Set(_quickStop, 0.00000001m, 100_000_000m, decimalsForPrice, plan?.Stop ?? 0);
+                Set(_quickTarget, 0.00000001m, 100_000_000m, decimalsForPrice, plan?.Target ?? 0);
+                break;
+            case ProtectionUnit.Euros:
+                Set(_quickStop, 0.01m, 1_000_000m, 2, Math.Abs(plan?.Loss ?? 0));
+                Set(_quickTarget, 0.01m, 1_000_000m, 2, plan?.Gain ?? 0);
+                break;
+            default:
+                Set(_quickStop, 0.01m, 50m, 2, price > 0 && plan is not null ? (1 - plan.Stop / price) * 100 : 2);
+                Set(_quickTarget, 0.01m, 100m, 2, price > 0 && plan is not null ? (plan.Target / price - 1) * 100 : 4);
+                break;
+        }
+        if (_quickStopLabel is not null)
+            _quickStopLabel.Text = unit switch { ProtectionUnit.Price => "Stop loss (prix €)", ProtectionUnit.Euros => "Stop loss (perte €)", _ => "Stop loss (−%)" };
+        if (_quickTargetLabel is not null)
+            _quickTargetLabel.Text = unit switch { ProtectionUnit.Price => "Take profit (prix €)", ProtectionUnit.Euros => "Take profit (gain €)", _ => "Take profit (+%)" };
+        UpdateQuickPlan();
+    }
+
+    private sealed record QuickPlanView(double Entry, double Stop, double Target, double Loss, double Gain, double Exposure,
+        double Liquidation, IReadOnlyList<string> Errors);
+
+    /// <summary>Plan chiffré d'un achat (Long) ou d'une vente à découvert (Short) avec les réglages actuels.</summary>
+    private QuickPlanView? QuickPlan(TradeSide side)
+    {
+        if (_quickQuote is not { Bid: > 0, Ask: > 0 } quote || _quickAmount is null || _quickStop is null || _quickTarget is null) return null;
+        var amount = (double)_quickAmount.Value;
+        if (_quickLeverageValue <= 1 && side == TradeSide.Long)
+        {
+            var request = new TradeTicketRequest(_quickProduct, TicketOrderType.Market, amount, quote.Ask, quote.Bid, null,
+                QuickProtection(true), QuickProtection(false));
+            var spot = TradeTicketCalculator.Plan(request, _portfolio.Costs, Math.Max(_portfolio.Cash, amount), _riskSettings.MinimumOrderAmount);
+            return new QuickPlanView(spot.EstimatedFill, spot.StopPrice, spot.TargetPrice, spot.LossAtStop, spot.GainAtTarget, amount, 0, spot.Errors);
+        }
+        var plan = LeverageTicketCalculator.Plan(side, amount, _quickLeverageValue, quote.Bid, quote.Ask,
+            QuickProtection(true), QuickProtection(false), _demoLeverage.Settings, Math.Max(_demoLeverage.Cash, amount),
+            _riskSettings.MinimumOrderAmount);
+        return new QuickPlanView(plan.EntryPrice, plan.StopPrice, plan.TargetPrice, plan.LossAtStop, plan.GainAtTarget,
+            plan.Exposure, plan.LiquidationPrice, plan.Errors);
+    }
+
+    /// <summary>Résumé lisible : mise, exposition, liquidation, et pour chaque sens le stop et l'objectif en prix, % et €.</summary>
+    private void UpdateQuickPlan()
+    {
+        if (_quickPlan is null || _quickPlan.IsDisposed) return;
+        var culture = CultureInfo.CurrentCulture;
+        string Line(TradeSide side)
+        {
+            var plan = QuickPlan(side);
+            var label = side == TradeSide.Long ? "ACHAT" : "VENTE";
+            if (plan is null) return $"{label} : en attente du cours…";
+            if (plan.Errors.Count > 0) return $"{label} : {plan.Errors[0]}";
+            string Pct(double price) => (price / plan.Entry - 1).ToString("+0.00 %;-0.00 %", culture);
+            var liquidation = plan.Liquidation > 0
+                ? $" • liquidation ≈ {FormatPrice(plan.Liquidation)} € ({Pct(plan.Liquidation)})"
+                : "";
+            return $"{label} x{_quickLeverageValue:0} à {FormatPrice(plan.Entry)} € : position {plan.Exposure:N2} €{liquidation}  |  " +
+                   $"stop {FormatPrice(plan.Stop)} € ({Pct(plan.Stop)}) ⇒ {plan.Loss:+0.00;-0.00} €  |  " +
+                   $"objectif {FormatPrice(plan.Target)} € ({Pct(plan.Target)}) ⇒ {plan.Gain:+0.00;-0.00} €";
+        }
+        var margin = _quickAmount is null ? 0 : (double)_quickAmount.Value;
+        _quickPlan.Text = Line(TradeSide.Long) + "\n" + Line(TradeSide.Short) + "\n" +
+                          $"Mise {margin:N2} € × levier x{_quickLeverageValue:0} • gains et pertes estimés frais d'achat et de revente compris • argent fictif";
+    }
+
+    /// <summary>Assistance IA : stop loss et take profit des agents (volatilité journalière, objectif ≥ 2 × perte nette).</summary>
+    private void ApplyAgentProtectionPlan()
+    {
+        if (!AiAssistVisible || _quickStop is null || _quickTarget is null || _quickProtectUnit is null) return;
+        var settings = AgentTraderSettings.ForProfile(_agentProfile);
+        var (stop, target) = settings.ProtectionFor(DailyVolatility(_quickProduct), _portfolio.Costs.RoundTripRate);
+        _quickProtectUnit.SelectedIndex = 0;
+        _quickStop.Value = Math.Clamp((decimal)Math.Round(stop * 100, 2), _quickStop.Minimum, _quickStop.Maximum);
+        _quickTarget.Value = Math.Clamp((decimal)Math.Round(target * 100, 2), _quickTarget.Minimum, _quickTarget.Maximum);
+        _status.Text = $"Plan des agents appliqué sur {_quickProduct} : stop loss −{stop:P1}, take profit +{target:P1} (selon la volatilité du marché, frais compris).";
+        UpdateQuickPlan();
     }
 
     private static NumericUpDown QuickNumeric(int decimals, double minimum, double maximum, double value)
@@ -919,7 +1095,79 @@ public sealed partial class MainForm
             AppLog.Write(exception, $"Historique mode rapide {_quickProduct}");
         }
         if (_currentPageIndex == QuickTradePageIndex) _fastTimer.Start();
+        if (!_tickChart.Period.Live) _ = LoadChartCandlesAsync(_tickChart.Period);
         await FastTickAsync();
+    }
+
+    private async Task SelectChartPeriodAsync(ChartPeriod period)
+    {
+        _tickChart.Period = period;
+        foreach (var other in _intervalButtons)
+        {
+            var active = other.Tag is ChartPeriod value && value.Label == period.Label;
+            other.BackColor = active ? Accent : PanelColor2;
+            other.ForeColor = active ? Background : Foreground;
+        }
+        if (!period.Live) await LoadChartCandlesAsync(period);
+    }
+
+    /// <summary>
+    /// Bougies de la période choisie, en euros. Crypto : Coinbase (regroupées pour 4 h, semaine, mois, année),
+    /// Yahoo pour les longues périodes quand il connaît la paire. Autres marchés : Yahoo converti en euros.
+    /// </summary>
+    private async Task LoadChartCandlesAsync(ChartPeriod period)
+    {
+        var product = _quickProduct;
+        _tickChart.Loading = true;
+        _tickChart.SetCandles(Array.Empty<Candle>());
+        _tickChart.Loading = true;
+        _tickChart.Invalidate();
+        try
+        {
+            IReadOnlyList<Candle> candles = Array.Empty<Candle>();
+            if (IsTraditional(product) && TraditionalMarkets.TryGet(product, out var asset))
+            {
+                var (currency, raw) = await _assetClient.GetCandlesAsync(asset.Symbol, period.YahooInterval, period.YahooRange, _lifetimeCts.Token);
+                candles = raw.Select(candle => ToEurosCandle(candle, currency)).Where(candle => candle is not null).Select(candle => candle!).ToList();
+                if (ChartPeriods.NeedsYahooAggregation(period)) candles = ChartPeriods.Aggregate(candles, period);
+            }
+            else
+            {
+                if (period.Bucket >= TimeSpan.FromDays(7))
+                {
+                    // Plus de 600 jours d'historique : Yahoo connaît les grandes paires en euros (BTC-EUR…).
+                    var (currency, raw) = await _assetClient.GetCandlesAsync(product, period.YahooInterval, period.YahooRange, _lifetimeCts.Token);
+                    if (currency.Equals("EUR", StringComparison.OrdinalIgnoreCase) && raw.Count >= 2)
+                        candles = ChartPeriods.NeedsYahooAggregation(period) ? ChartPeriods.Aggregate(raw, period) : raw;
+                }
+                if (candles.Count < 2)
+                {
+                    var raw = await _tradingClient.GetCandlesAsync(product, period.CoinbaseGranularity, period.CoinbaseCount, _lifetimeCts.Token);
+                    candles = ChartPeriods.NeedsCoinbaseAggregation(period) ? ChartPeriods.Aggregate(raw, period) : raw;
+                }
+            }
+            if (product == _quickProduct && _tickChart.Period.Label == period.Label)
+            {
+                _tickChart.SetCandles(candles);
+                UpdateQuickPosition();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception exception)
+        {
+            AppLog.Write(exception, $"Bougies {period.Label} {product}");
+            if (product == _quickProduct) _tickChart.SetCandles(Array.Empty<Candle>());
+        }
+    }
+
+    private Candle? ToEurosCandle(Candle candle, string currency)
+    {
+        double Convert(double value) => TraditionalMarkets.ToEuros(value, currency, _eurUsd);
+        var close = Convert(candle.Close);
+        if (!double.IsFinite(close) || close <= 0) return null;
+        return candle with { Open = Convert(candle.Open), High = Convert(candle.High), Low = Convert(candle.Low), Close = close };
     }
 
     private async Task FastTickAsync()
@@ -956,6 +1204,7 @@ public sealed partial class MainForm
             UpdateQuickAgents();
             UpdateQuickPrice();
             UpdateQuickPosition();
+            UpdateQuickPlan();
         }
         catch (OperationCanceledException)
         {
@@ -1022,6 +1271,19 @@ public sealed partial class MainForm
     private void UpdateQuickAgents()
     {
         if (_quickAgentCards is null || _quickAgentCards.IsDisposed) return;
+        if (!AiAssistVisible)
+        {
+            // Contrôle manuel : aucun avis des agents, vous décidez seul.
+            _quickAgentCards.SetCards(Array.Empty<CardListControl.Card>());
+            UpdateQuickMarketSheet();
+            if (_quickAgentSummary is not null)
+            {
+                _quickAgentSummary.Text = "✋ Contrôle manuel : les agents IA restent en retrait. " +
+                                          "Choisissez « Manuel + assistance IA » en haut pour voir leur avis.";
+                _quickAgentSummary.ForeColor = Muted;
+            }
+            return;
+        }
         var verdict = EvaluateAgents(_quickProduct);
         _quickAgentCards.SetCards(AgentCards(verdict));
         UpdateQuickMarketSheet();
@@ -1032,7 +1294,7 @@ public sealed partial class MainForm
         }
     }
 
-    private double QuickLeverage => _quickLeverage is null || _quickLeverage.SelectedIndex < 0 ? 1 : _quickLeverage.SelectedIndex + 1;
+    private double QuickLeverage => _quickLeverageValue;
 
     private async Task QuickLeveragedAsync(TradeSide side)
     {
@@ -1044,8 +1306,7 @@ public sealed partial class MainForm
             return;
         }
         var plan = LeverageTicketCalculator.Plan(side, (double)_quickAmount.Value, QuickLeverage, quote.Bid, quote.Ask,
-            new ProtectionInput(true, ProtectionUnit.Percent, (double)_quickStop.Value / 100d),
-            new ProtectionInput(true, ProtectionUnit.Percent, (double)_quickTarget.Value / 100d),
+            QuickProtection(true), QuickProtection(false),
             _demoLeverage.Settings, _demoLeverage.Cash, _riskSettings.MinimumOrderAmount);
         if (!plan.IsValid)
         {
@@ -1094,8 +1355,7 @@ public sealed partial class MainForm
         }
         var request = new TradeTicketRequest(
             _quickProduct, TicketOrderType.Market, (double)_quickAmount.Value, quote.Ask, quote.Bid, null,
-            new ProtectionInput(true, ProtectionUnit.Percent, (double)_quickStop.Value / 100d),
-            new ProtectionInput(true, ProtectionUnit.Percent, (double)_quickTarget.Value / 100d));
+            QuickProtection(true), QuickProtection(false));
         var plan = TradeTicketCalculator.Plan(request, _portfolio.Costs, _portfolio.Cash, _riskSettings.MinimumOrderAmount);
         if (!plan.IsValid)
         {

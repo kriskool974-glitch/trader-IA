@@ -70,6 +70,8 @@ public sealed partial class MainForm
         }
         lines.Add($"Ouvert : {TradingHours(product)}");
         if (IsTraditional(product)) lines.Add("État : " + AssetMarketState(product));
+        if (_assetCrossChecks.TryGetValue(product, out var check))
+            lines.Add("Vérifié avec " + check.Describe(System.Globalization.CultureInfo.CurrentCulture));
         lines.Add($"Frais achat + revente : {_portfolio.Costs.RoundTripRate:P1} (fictif)");
         return string.Join("\n", lines);
     }

@@ -2323,6 +2323,63 @@ catch (Exception exception)
     Check(false, "Construction complète du Command Center");
 }
 
+// ---------------------------------------------------------------- 2.8 : périodes, sources, avis, USDC
+{
+    var v28Hours = Enumerable.Range(0, 48).Select(index =>
+        new Candle(1_765_411_200 + index * 3600L, 99 - index * 0.1, 101 + index, 100 + index, 100.5 + index, 2)).ToList();
+    var v28FourHours = ChartPeriods.Aggregate(v28Hours, ChartPeriods.Find("4 h"));
+    Check(v28FourHours.Count == 12 && v28FourHours[0].Open == 100 && v28FourHours[0].Close == 103.5 &&
+          v28FourHours[0].High == 104 && Math.Abs(v28FourHours[0].Volume - 8) < 1e-9,
+        "Graphique 4 h : quatre bougies d'une heure deviennent une bougie (ouverture, clôture, plus haut, volume)");
+    var v28Days = Enumerable.Range(0, 800).Select(index =>
+        new Candle(new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero).AddDays(index).ToUnixTimeSeconds(), 90, 110, 100, 100 + index, 1)).ToList();
+    var v28Weeks = ChartPeriods.Aggregate(v28Days, ChartPeriods.Find("1 semaine"));
+    var v28Months = ChartPeriods.Aggregate(v28Days, ChartPeriods.Find("1 mois"));
+    var v28Years = ChartPeriods.Aggregate(v28Days, ChartPeriods.Find("1 an"));
+    Check(v28Weeks.All(candle => candle.UtcTime.DayOfWeek == DayOfWeek.Monday) && v28Months.Count == 27 &&
+          v28Years.Count == 3 && v28Years[0].Close == 100 + 365,
+        "Graphique semaine / mois / année : bougies calées sur le lundi, le mois et l'année");
+    Check(ChartPeriods.All.Select(period => period.Label).SequenceEqual(new[]
+          { "1 s", "5 s", "1 min", "5 min", "15 min", "30 min", "1 h", "4 h", "1 jour", "1 semaine", "1 mois", "1 an" }) &&
+          ChartPeriods.All.Where(period => !period.Live).All(period => period.CoinbaseGranularity is 60 or 300 or 900 or 1800 or 3600 or 86400),
+        "Périodes du graphique : de 1 minute à 1 an, granularités Coinbase valides");
+    using var v28Yahoo = JsonDocument.Parse("{\"chart\":{\"result\":[{\"meta\":{\"currency\":\"USD\"},\"timestamp\":[1,2,3]," +
+        "\"indicators\":{\"quote\":[{\"open\":[10,11,null],\"high\":[12,13,null],\"low\":[9,10,null],\"close\":[11,12,null],\"volume\":[5,6,null]}]}}]}}");
+    var (v28Currency, v28Candles) = ChartPeriods.ParseYahooCandles(v28Yahoo.RootElement);
+    Check(v28Currency == "USD" && v28Candles.Count == 2 && v28Candles[1].High == 13,
+        "Bougies Yahoo : devise lue, bougies vides ignorées");
+
+    using var v28Ecb = JsonDocument.Parse("{\"amount\":1.0,\"base\":\"EUR\",\"rates\":{\"USD\":1.082,\"GBP\":0.835}}");
+    var v28Rates = SecondaryMarketSources.ParseEcbRates(v28Ecb.RootElement);
+    Check(v28Rates.Count == 2 && Math.Abs(SecondaryMarketSources.EurosPerUnit(v28Rates, "USD")!.Value - 1 / 1.082) < 1e-12,
+        "Source BCE : taux lus et convertis en euros pour une unité");
+    using var v28Nasdaq = JsonDocument.Parse("{\"data\":{\"primaryData\":{\"lastSalePrice\":\"$1,339.24\",\"percentageChange\":\"+0.23%\"," +
+        "\"bidPrice\":\"$339.18\",\"askPrice\":\"N/A\"}}}");
+    var v28Quote = SecondaryMarketSources.ParseNasdaq(v28Nasdaq.RootElement);
+    Check(v28Quote is { Last: 1339.24, Bid: 339.18, Ask: 0 } && Math.Abs(v28Quote.ChangeFraction - 0.0023) < 1e-12 &&
+          SecondaryMarketSources.IsNasdaqSymbol("AAPL") && !SecondaryMarketSources.IsNasdaqSymbol("MC.PA") &&
+          !SecondaryMarketSources.IsNasdaqSymbol("^GSPC") && !SecondaryMarketSources.IsNasdaqSymbol("GC=F"),
+        "Source Nasdaq : cours en dollars lus, seulement pour les symboles américains");
+
+    using var v28Products = JsonDocument.Parse("{\"products\":[" +
+        "{\"product_id\":\"BTC-EUR\",\"base_currency_id\":\"BTC\",\"quote_currency_id\":\"EUR\",\"status\":\"online\"}," +
+        "{\"product_id\":\"BTC-USDC\",\"base_currency_id\":\"BTC\",\"quote_currency_id\":\"USDC\",\"status\":\"online\"}," +
+        "{\"product_id\":\"PEPE-USDC\",\"base_currency_id\":\"PEPE\",\"quote_currency_id\":\"USDC\",\"status\":\"online\",\"approximate_quote_24h_volume\":\"5000000\"}," +
+        "{\"product_id\":\"USDT-USDC\",\"base_currency_id\":\"USDT\",\"quote_currency_id\":\"USDC\",\"status\":\"online\"}]}");
+    var v28Usdc = CoinbasePublicClient.ParseUsdcOnlyProducts(v28Products.RootElement);
+    Check(v28Usdc.Count == 1 && v28Usdc[0].Id == "PEPE-USDC" && v28Usdc[0].QuoteCurrency == "USDC",
+        "Analyse élargie : cryptos seulement cotées en USDC ajoutées, sans doublon des paires en euros ni stablecoins");
+    Check(DecisionPolicy.IsUsdcOnly("PEPE-USDC") && !DecisionPolicy.IsUsdcOnly("BTC-EUR"),
+        "Marchés USDC : repérés pour n'être jamais achetés automatiquement");
+
+    var v28Mild = AgentCouncil.Evaluate(new AgentContext(
+        "SOL-EUR", Enumerable.Range(0, 60).Select(index => 100 - index * 0.2).ToList(), new BookSentiment(0.5, 0.5, 1, 1), null, null,
+        Array.Empty<MarketMoveEvent>(), 0));
+    Check(AgentCouncil.AdviceThreshold < 0.25 &&
+          (v28Mild.Score > -AgentCouncil.AdviceThreshold || v28Mild.Stance == AgentStance.Sell),
+        "Conseil IA : un avis net dès 15 % donne VENTE ou ACHAT au lieu d'ATTENDRE");
+}
+
 if (failures.Count > 0)
 {
     Console.WriteLine(

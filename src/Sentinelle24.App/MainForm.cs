@@ -512,6 +512,7 @@ public sealed partial class MainForm : Form
         _quoteTimer.Tick += async (_, _) => await RefreshNewsIfDueAsync();
         Shown += async (_, _) =>
         {
+            RestoreControlMode();
             await RefreshLiveQuotesAsync(true);
             _quoteTimer.Start();
         };

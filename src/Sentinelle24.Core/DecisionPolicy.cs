@@ -59,8 +59,12 @@ public static class DecisionPolicy
         }
     }
 
+    // Les marchés cotés en USDC (ajoutés pour élargir l'analyse) ne sont jamais achetés automatiquement.
     public static bool IsEligible(AnalysisResult result) =>
-        IsValidated(result) || IsPrudent(result);
+        !IsUsdcOnly(result.Product) && (IsValidated(result) || IsPrudent(result));
+
+    public static bool IsUsdcOnly(string product) =>
+        product.EndsWith("-USDC", StringComparison.OrdinalIgnoreCase);
 
     public static bool IsValidated(AnalysisResult result) =>
         result.IsValid && result.ForecastReady &&

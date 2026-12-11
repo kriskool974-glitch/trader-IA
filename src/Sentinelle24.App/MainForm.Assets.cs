@@ -19,6 +19,11 @@ public sealed partial class MainForm
     private DateTimeOffset _lastAssetFocusRefresh;
     private double _eurUsd;
     private DateTimeOffset _eurUsdAt;
+    // Sources en plus de Yahoo : BCE (forex, conversion) et Nasdaq (actions / ETF américains).
+    private readonly SecondaryMarketSources _secondarySources = new();
+    private readonly Dictionary<string, CrossCheck> _assetCrossChecks = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyDictionary<string, double> _ecbRates = new Dictionary<string, double>();
+    private DateTimeOffset _ecbRatesAt;
 
     private static bool IsTraditional(string product) => TraditionalMarkets.IsTraditional(product);
 
@@ -99,19 +104,108 @@ public sealed partial class MainForm
                 _eurUsd = fx.Price;
                 _eurUsdAt = DateTimeOffset.UtcNow;
             }
+            else
+            {
+                // Secours : taux de référence BCE quand Yahoo ne répond pas.
+                await RefreshEcbRatesAsync(token);
+                if (_ecbRates.TryGetValue("USD", out var ecbUsd) && ecbUsd is > 0.5 and < 2.5)
+                {
+                    _eurUsd = ecbUsd;
+                    _eurUsdAt = DateTimeOffset.UtcNow;
+                }
+            }
         }
+        var single = list.Count == 1;
         foreach (var asset in list)
         {
             var chart = await _assetClient.GetChartAsync(asset.Symbol, token);
-            if (chart is null) continue;
-            var snapshot = YahooChartClient.ToSnapshot(asset, chart, _eurUsd, DateTimeOffset.UtcNow);
+            var snapshot = chart is null
+                ? await NasdaqFallbackAsync(asset, token)
+                : YahooChartClient.ToSnapshot(asset, chart, _eurUsd, DateTimeOffset.UtcNow);
             if (snapshot is null) continue;
+            if (single) await CrossCheckAsync(asset, snapshot.PriceEuros, token);
             var first = !_assetSnapshots.ContainsKey(asset.Product);
             _assetSnapshots[asset.Product] = snapshot;
             if (first)
                 foreach (var close in snapshot.RecentEuros.TakeLast(MaximumPriceHistory)) RecordPrice(asset.Product, close);
             else if (snapshot.IsOpen)
                 RecordPrice(asset.Product, snapshot.PriceEuros);
+        }
+    }
+
+    private async Task RefreshEcbRatesAsync(CancellationToken token)
+    {
+        if (DateTimeOffset.UtcNow - _ecbRatesAt < TimeSpan.FromHours(1) && _ecbRates.Count > 0) return;
+        try
+        {
+            var rates = await _secondarySources.GetEcbRatesAsync(token);
+            if (rates.Count > 0)
+            {
+                _ecbRates = rates;
+                _ecbRatesAt = DateTimeOffset.UtcNow;
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception exception)
+        {
+            AppLog.Write(exception, "Taux BCE");
+        }
+    }
+
+    private static bool IsUsListing(TraditionalAsset asset) =>
+        asset.Class is AssetClass.Action or AssetClass.Etf && SecondaryMarketSources.IsNasdaqSymbol(asset.Symbol);
+
+    /// <summary>Yahoo muet : cours Nasdaq (actions / ETF américains). Marché noté fermé : pas d'ordre sur un cours de secours.</summary>
+    private async Task<AssetSnapshot?> NasdaqFallbackAsync(TraditionalAsset asset, CancellationToken token)
+    {
+        if (!IsUsListing(asset) || _eurUsd <= 0) return null;
+        try
+        {
+            var quote = await _secondarySources.GetNasdaqQuoteAsync(asset.Symbol, asset.Class == AssetClass.Etf, token);
+            if (quote is null) return null;
+            var price = quote.Last / _eurUsd;
+            var previous = price / (1 + quote.ChangeFraction);
+            var recent = _assetSnapshots.TryGetValue(asset.Product, out var old) ? old.RecentEuros : new[] { price };
+            return new AssetSnapshot(asset, price, previous, "USD", DateTimeOffset.UtcNow.AddHours(-1), false, recent,
+                DateTimeOffset.UtcNow);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception exception)
+        {
+            AppLog.Write(exception, $"Nasdaq {asset.Symbol}");
+            return null;
+        }
+    }
+
+    /// <summary>Contrôle croisé du marché suivi (mode rapide) avec une deuxième source, au plus une fois par minute.</summary>
+    private async Task CrossCheckAsync(TraditionalAsset asset, double yahooEuros, CancellationToken token)
+    {
+        if (yahooEuros <= 0) return;
+        if (_assetCrossChecks.TryGetValue(asset.Product, out var last) &&
+            DateTimeOffset.UtcNow - last.CheckedUtc < TimeSpan.FromMinutes(1)) return;
+        try
+        {
+            double? other = null;
+            string source = "";
+            if (asset.Class == AssetClass.Forex)
+            {
+                await RefreshEcbRatesAsync(token);
+                other = SecondaryMarketSources.EurosPerUnit(_ecbRates, asset.Code);
+                source = SecondaryMarketSources.EcbSourceName;
+            }
+            else if (IsUsListing(asset) && _eurUsd > 0)
+            {
+                var quote = await _secondarySources.GetNasdaqQuoteAsync(asset.Symbol, asset.Class == AssetClass.Etf, token);
+                if (quote is not null) other = quote.Last / _eurUsd;
+                source = SecondaryMarketSources.NasdaqSourceName;
+            }
+            if (other is > 0)
+                _assetCrossChecks[asset.Product] = new CrossCheck(source, other.Value, other.Value / yahooEuros - 1, DateTimeOffset.UtcNow);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception exception)
+        {
+            AppLog.Write(exception, $"Contrôle croisé {asset.Symbol}");
         }
     }
 
@@ -156,5 +250,6 @@ public sealed partial class MainForm
     private void DisposeAssets()
     {
         _assetClient.Dispose();
+        _secondarySources.Dispose();
     }
 }

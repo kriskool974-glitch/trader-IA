@@ -23,11 +23,31 @@ public sealed partial class MainForm
             _status.Text = _latest.Count == 0
                 ? "Chargement et classement des marchés Coinbase en euros…"
                 : "Nouvelle analyse en cours — le dernier classement reste visible jusqu’au remplacement complet.";
-            var products = (await client.GetEurProductsAsync(currentCts.Token))
-                .Take((int)_scanProducts.Value)
-                .ToList();
+            // Coinbase n'a qu'une trentaine de paires en euros : au-delà, on complète avec les cryptos
+            // cotées en USDC (prix convertis en euros, analyse seulement : aucun achat automatique).
+            var limit = (int)_scanProducts.Value;
+            var products = (await client.GetEurProductsAsync(currentCts.Token)).Take(limit).ToList();
             if (products.Count == 0)
                 throw new InvalidOperationException("Aucun marché EUR disponible n'a été trouvé.");
+            var usdcToEur = 0d;
+            if (products.Count < limit)
+            {
+                try
+                {
+                    var rate = await client.GetCandlesAsync("USDC-EUR", 3600, 3, currentCts.Token);
+                    usdcToEur = rate.Count > 0 ? rate[^1].Close : 0;
+                    if (usdcToEur is > 0.5 and < 1.5)
+                        products.AddRange((await client.GetUsdcOnlyProductsAsync(currentCts.Token))
+                            .OrderByDescending(product => product.ReferenceVolume24h)
+                            .Take(limit - products.Count));
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception exception)
+                {
+                    AppLog.Write(exception, "Marchés USDC (élargissement de l'analyse)");
+                }
+            }
+            _lastUsdcConverted = products.Count(product => product.QuoteCurrency == "USDC");
             _lastUniverseCount = products.Count;
 
             _progress.Minimum = 0;
@@ -57,6 +77,7 @@ public sealed partial class MainForm
                             timeframe.Seconds,
                             (int)_candleCount.Value,
                             currentCts.Token);
+                        if (product.QuoteCurrency == "USDC") candles = UsdcCandlesInEuros(candles, usdcToEur);
                         return (
                             Result: engine.Analyse(product.Id, candles, timeframe.Seconds),
                             Returns: RecentReturns(candles));
@@ -138,6 +159,17 @@ public sealed partial class MainForm
     }
 
     private DateTimeOffset _lastAnalysisStarted;
+    // Marchés USDC ajoutés au dernier scan (prix convertis en euros, jamais achetés automatiquement).
+    private int _lastUsdcConverted;
+
+    internal static IReadOnlyList<Candle> UsdcCandlesInEuros(IReadOnlyList<Candle> candles, double usdcToEur) =>
+        candles.Select(candle => candle with
+        {
+            Low = candle.Low * usdcToEur,
+            High = candle.High * usdcToEur,
+            Open = candle.Open * usdcToEur,
+            Close = candle.Close * usdcToEur
+        }).ToList();
     // Nombre de marchés Coinbase en euros réellement disponibles au dernier scan (250 n'est qu'un plafond).
     private int _lastUniverseCount;
     private string AnalysedMetric => $"{_latest.Count} / {(_lastUniverseCount > 0 ? _lastUniverseCount : (int)_scanProducts.Value)}";

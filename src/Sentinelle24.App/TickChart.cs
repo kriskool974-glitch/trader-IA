@@ -1,10 +1,11 @@
 using System.Drawing.Drawing2D;
 using System.Globalization;
+using Sentinelle24.Core;
 
 namespace Sentinelle24.App;
 
 /// <summary>
-/// Graphique de prix « mode rapide » : ticks regroupés par intervalle (1 s, 5 s, 1 min, 5 min),
+/// Graphique de prix « mode rapide » : courbe en direct (1 s, 5 s) ou bougies de 1 min à 1 an,
 /// avec lignes du prix d'entrée, du stop loss et du take profit de la position ouverte.
 /// </summary>
 public sealed class TickChart : Control
@@ -13,6 +14,11 @@ public sealed class TickChart : Control
     private readonly List<(DateTimeOffset At, double Price)> _ticks = new();
     private readonly Font _font = new("Segoe UI", 8f);
     private TimeSpan _interval = TimeSpan.FromSeconds(1);
+    private readonly List<Candle> _candles = new();
+    private ChartPeriod _period = ChartPeriods.All[0];
+    private static readonly Color UpColor = Color.FromArgb(46, 196, 112);
+    private static readonly Color DownColor = Color.FromArgb(236, 72, 84);
+    private static readonly Color MutedColor = Color.FromArgb(150, 165, 170);
 
     public TickChart()
     {
@@ -37,10 +43,36 @@ public sealed class TickChart : Control
         }
     }
 
+    /// <summary>Période affichée. En direct (1 s, 5 s) : courbe des ticks ; sinon bougies.</summary>
+    public ChartPeriod Period
+    {
+        get => _period;
+        set
+        {
+            _period = value;
+            _interval = value.Bucket;
+            if (value.Live) _candles.Clear();
+            Invalidate();
+        }
+    }
+
+    public bool Loading { get; set; }
+    public int CandleCount => _candles.Count;
+
+    /// <summary>Historique en bougies (déjà en euros) pour la période choisie.</summary>
+    public void SetCandles(IEnumerable<Candle> candles)
+    {
+        _candles.Clear();
+        _candles.AddRange(candles.Where(candle => candle.Close > 0).OrderBy(candle => candle.UnixTime).TakeLast(150));
+        Loading = false;
+        Invalidate();
+    }
+
     public void Reset(string product)
     {
         Product = product;
         _ticks.Clear();
+        _candles.Clear();
         EntryPrice = StopPrice = TargetPrice = 0;
         Invalidate();
     }
@@ -51,12 +83,28 @@ public sealed class TickChart : Control
         if (_ticks.Count > 0 && at <= _ticks[^1].At) return;
         _ticks.Add((at, price));
         if (_ticks.Count > MaximumTicks) _ticks.RemoveRange(0, _ticks.Count - MaximumTicks);
+        if (!_period.Live && _candles.Count > 0) UpdateLastCandle(at, price);
         Invalidate();
     }
 
     public void Seed(IEnumerable<(DateTimeOffset At, double Price)> history)
     {
         foreach (var point in history.OrderBy(point => point.At)) AddTick(point.At, point.Price);
+    }
+
+    /// <summary>Le dernier cours prolonge la bougie en cours, ou en ouvre une nouvelle (périodes courtes).</summary>
+    private void UpdateLastCandle(DateTimeOffset at, double price)
+    {
+        var last = _candles[^1];
+        var bucketSeconds = (long)_period.Bucket.TotalSeconds;
+        var unix = at.ToUnixTimeSeconds();
+        if (!_period.Calendar && _period.Bucket < TimeSpan.FromDays(7) && unix >= last.UnixTime + bucketSeconds)
+        {
+            _candles.Add(new Candle(unix - unix % bucketSeconds, price, price, price, price, 0));
+            if (_candles.Count > 150) _candles.RemoveAt(0);
+            return;
+        }
+        _candles[^1] = last with { Close = price, High = Math.Max(last.High, price), Low = Math.Min(last.Low, price) };
     }
 
     protected override void Dispose(bool disposing)
@@ -84,6 +132,11 @@ public sealed class TickChart : Control
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(BackColor);
         var plot = new Rectangle(10, 12, Math.Max(10, Width - 100), Math.Max(10, Height - 40));
+        if (!_period.Live)
+        {
+            PaintCandles(g, plot);
+            return;
+        }
         var points = Buckets();
         if (points.Count < 2)
         {
@@ -145,6 +198,81 @@ public sealed class TickChart : Control
             new Point(plot.Left, plot.Bottom + 6), Color.FromArgb(150, 165, 170));
         TextRenderer.DrawText(g, points[^1].At.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture), _font,
             new Point(plot.Right - 50, plot.Bottom + 6), Color.FromArgb(150, 165, 170));
+    }
+
+    private void PaintCandles(Graphics g, Rectangle plot)
+    {
+        if (_candles.Count < 2)
+        {
+            TextRenderer.DrawText(g, Loading ? $"Chargement des bougies {_period.Label}…" : $"Pas d'historique {_period.Label} pour ce marché.",
+                _font, new Point(16, 16), MutedColor);
+            return;
+        }
+        var prices = _candles.SelectMany(candle => new[] { candle.Low, candle.High }).ToList();
+        foreach (var level in new[] { EntryPrice, StopPrice, TargetPrice })
+            if (level > 0) prices.Add(level);
+        var min = prices.Min();
+        var max = prices.Max();
+        if (max - min < max * 0.0002)
+        {
+            min -= max * 0.0002;
+            max += max * 0.0002;
+        }
+        float Y(double price) => (float)(plot.Bottom - (price - min) / (max - min) * plot.Height);
+        var step = plot.Width / (float)_candles.Count;
+        var body = Math.Max(1f, step * 0.65f);
+
+        using (var grid = new Pen(Color.FromArgb(22, 48, 66)))
+        {
+            for (var line = 0; line <= 4; line++)
+            {
+                var y = plot.Top + plot.Height * line / 4f;
+                g.DrawLine(grid, plot.Left, y, plot.Right, y);
+                TextRenderer.DrawText(g, MarketListControl.FormatPrice(max - (max - min) * line / 4), _font,
+                    new Point(plot.Right + 6, (int)y - 7), MutedColor);
+            }
+        }
+        g.SmoothingMode = SmoothingMode.None;
+        for (var index = 0; index < _candles.Count; index++)
+        {
+            var candle = _candles[index];
+            var color = candle.Close >= candle.Open ? UpColor : DownColor;
+            var x = plot.Left + step * index + step / 2;
+            using (var wick = new Pen(color, 1f)) g.DrawLine(wick, x, Y(candle.High), x, Y(candle.Low));
+            var top = Y(Math.Max(candle.Open, candle.Close));
+            var height = Math.Max(1f, Y(Math.Min(candle.Open, candle.Close)) - top);
+            using var brush = new SolidBrush(color);
+            g.FillRectangle(brush, x - body / 2, top, body, height);
+        }
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+
+        DrawLevel(g, plot, Y, EntryPrice, "Entrée", Color.FromArgb(244, 178, 42));
+        DrawLevel(g, plot, Y, StopPrice, "Stop loss", DownColor);
+        DrawLevel(g, plot, Y, TargetPrice, "Take profit", UpColor);
+
+        // Dernier cours : trait pointillé et étiquette à droite.
+        var lastClose = _candles[^1].Close;
+        var lastY = Y(lastClose);
+        using (var pen = new Pen(Color.FromArgb(160, 238, 241, 238), 1f) { DashStyle = DashStyle.Dot })
+            g.DrawLine(pen, plot.Left, lastY, plot.Right, lastY);
+        var tagColor = _candles[^1].Close >= _candles[^1].Open ? UpColor : DownColor;
+        var tag = new Rectangle(plot.Right + 2, (int)lastY - 9, 86, 18);
+        using (var tagBrush = new SolidBrush(tagColor)) g.FillRectangle(tagBrush, tag);
+        TextRenderer.DrawText(g, MarketListControl.FormatPrice(lastClose), _font, tag, Color.White,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+
+        // Dates : 5 repères répartis sous le graphique, au format de la période.
+        for (var mark = 0; mark <= 4; mark++)
+        {
+            var index = (int)Math.Round((_candles.Count - 1) * mark / 4.0);
+            var text = _candles[index].UtcTime.ToLocalTime().ToString(_period.DateFormat, CultureInfo.CurrentCulture);
+            var x = plot.Left + step * index + step / 2;
+            var width = TextRenderer.MeasureText(text, _font).Width;
+            var left = Math.Clamp((int)x - width / 2, plot.Left, plot.Right - width);
+            TextRenderer.DrawText(g, text, _font, new Point(left, plot.Bottom + 6), MutedColor);
+        }
+        TextRenderer.DrawText(g, $"Bougies {_period.Label}  •  {_candles.Count} affichées", _font,
+            new Point(plot.Left + 4, plot.Top + 2), MutedColor);
     }
 
     private void DrawLevel(Graphics g, Rectangle plot, Func<double, float> y, double price, string label, Color color)

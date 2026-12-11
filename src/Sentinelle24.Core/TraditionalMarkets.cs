@@ -207,6 +207,31 @@ public sealed class YahooChartClient : IDisposable
         }
     }
 
+    /// <summary>
+    /// Bougies d'une période du graphique (intervalle et profondeur Yahoo), dans la devise de cotation.
+    /// Fonctionne aussi pour les cryptos (symbole « BTC-EUR »), utile pour les longues périodes.
+    /// </summary>
+    public async Task<(string Currency, IReadOnlyList<Candle> Candles)> GetCandlesAsync(
+        string symbol, string interval, string range, CancellationToken token)
+    {
+        if (_disposed) throw new ObjectDisposedException(nameof(YahooChartClient));
+        await _gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            using var response = await _http.GetAsync(
+                $"{Uri.EscapeDataString(symbol)}?range={Uri.EscapeDataString(range)}&interval={Uri.EscapeDataString(interval)}&includePrePost=false",
+                token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode) return ("", Array.Empty<Candle>());
+            var text = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+            using var document = JsonDocument.Parse(text);
+            return ChartPeriods.ParseYahooCandles(document.RootElement);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <summary>Instantané en euros. Retourne null si le cours ou le taux de change manque.</summary>
     public static AssetSnapshot? ToSnapshot(TraditionalAsset asset, ChartData chart, double eurUsd, DateTimeOffset now)
     {

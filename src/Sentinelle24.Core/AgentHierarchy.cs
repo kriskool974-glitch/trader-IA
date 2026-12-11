@@ -331,7 +331,11 @@ public static class AgentHierarchy
         // (les seuils d'entrée commencent à 25 %). Une position ouverte peut toujours être fermée.
         if (!marketOpen || veto) final = Math.Clamp(final, -0.24, 0.24);
 
-        var stance = final >= 0.25 ? AgentStance.Buy : final <= -0.25 ? AgentStance.Sell : AgentStance.Neutral;
+        // Avis affiché dès 15 % ; le veto du risque l'annule. Marché fermé : la direction reste
+        // visible, mais le score plafonné à 24 % reste sous tous les seuils d'entrée des agents.
+        var stance = veto ? AgentStance.Neutral
+            : final >= AgentCouncil.AdviceThreshold ? AgentStance.Buy
+            : final <= -AgentCouncil.AdviceThreshold ? AgentStance.Sell : AgentStance.Neutral;
         var summary = stance switch
         {
             AgentStance.Buy => $"Avis des agents : ACHETER (confiance {final:P0}).",

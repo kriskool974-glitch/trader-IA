@@ -216,6 +216,7 @@ public sealed partial class MainForm
             : "Mode IA + humain fictif : l’IA classe, explique et propose ; vous validez ou modifiez les décisions. Les positions restent suivies.";
         _status.Text = _trainingLog.Text;
         UpdateFeaturePanels();
+        SyncControlModeFromPilot();
         if (_autoTrainingEnabled) _ = RunAutonomousAnalysisAsync();
     }
 

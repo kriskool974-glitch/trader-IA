@@ -1,4 +1,4 @@
-using System.Drawing.Drawing2D;
+﻿using System.Drawing.Drawing2D;
 using System.Globalization;
 using Sentinelle24.Core;
 
@@ -43,7 +43,7 @@ public sealed class AdviceListControl : Control
     private readonly Font _nameFont = new("Segoe UI Semibold", 12.5f, FontStyle.Bold);
     private readonly Font _smallFont = new("Segoe UI", 9f);
     private readonly Font _reasonFont = new("Segoe UI", 9.5f);
-    private readonly Font _verdictFont = new("Segoe UI Semibold", 13f, FontStyle.Bold);
+    private readonly Font _verdictFont = new("Segoe UI Semibold", 12f, FontStyle.Bold);
     private readonly Font _priceFont = new("Segoe UI Semibold", 12.5f, FontStyle.Bold);
     private readonly Font _captionFont = new("Segoe UI", 7.5f);
     private IReadOnlyList<Row> _rows = Array.Empty<Row>();
@@ -158,13 +158,13 @@ public sealed class AdviceListControl : Control
                 g.DrawRectangle(pen, verdictBox);
             }
             var strength = Math.Clamp(Math.Abs(row.Score), 0, 1);
+            // Quatre lignes distinctes, sans chevauchement : verdict, confiance, barre de vote, détail.
             TextRenderer.DrawText(g, $"IA : {StanceText(row.Stance)}", _verdictFont,
-                new Rectangle(verdictBox.Left + 10, verdictBox.Top + 4, verdictBox.Width - 20, 26), color, ellipsis);
-            TextRenderer.DrawText(g, $"force {strength:P0}", _smallFont,
-                new Rectangle(verdictBox.Left + 10, verdictBox.Top + 6, verdictBox.Width - 20, 24), Muted,
-                TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+                new Rectangle(verdictBox.Left + 10, verdictBox.Top + 3, verdictBox.Width - 20, 24), color, ellipsis);
+            TextRenderer.DrawText(g, $"Confiance {strength:P0}", _smallFont,
+                new Rectangle(verdictBox.Left + 10, verdictBox.Top + 27, verdictBox.Width - 20, 17), TextColor, ellipsis);
             var total = Math.Max(1, row.Buyers + row.Sellers + row.Waiting);
-            var bar = new Rectangle(verdictBox.Left + 10, verdictBox.Top + 36, verdictBox.Width - 20, 8);
+            var bar = new Rectangle(verdictBox.Left + 10, verdictBox.Top + 46, verdictBox.Width - 20, 6);
             var x = bar.Left;
             foreach (var (count, segment) in new[] { (row.Buyers, Up), (row.Waiting, Neutral), (row.Sellers, Down) })
             {
@@ -175,7 +175,7 @@ public sealed class AdviceListControl : Control
                 x += width;
             }
             TextRenderer.DrawText(g, $"{row.Buyers} achat  •  {row.Waiting} attendre  •  {row.Sellers} vente", _captionFont,
-                new Rectangle(verdictBox.Left + 10, verdictBox.Top + 48, verdictBox.Width - 20, 16), Muted, ellipsis);
+                new Rectangle(verdictBox.Left + 10, verdictBox.Top + 54, verdictBox.Width - 20, 16), Muted, ellipsis);
 
             DrawPriceBox(g, sell, row.Bid > 0 ? row.Bid : row.Price, row.Tradable ? "Vendre" : "Marché fermé", Down, row.Bid > 0);
             DrawPriceBox(g, buy, row.Ask > 0 ? row.Ask : row.Price, row.Tradable ? "Acheter" : "Marché fermé", Up, row.Ask > 0);

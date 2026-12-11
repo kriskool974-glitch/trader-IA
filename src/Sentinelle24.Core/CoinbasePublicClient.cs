@@ -217,7 +217,30 @@ public sealed class CoinbasePublicClient : IDisposable
         return quotes;
     }
 
-    internal static IReadOnlyList<MarketProduct> ParseEurProducts(JsonElement root)
+    /// <summary>
+    /// Marchés cotés en USDC dont la crypto n'a pas de paire en euros chez Coinbase (≈ 30 paires EUR
+    /// seulement contre ≈ 400 en USDC). Sert à élargir l'analyse ; les prix sont ensuite convertis en euros.
+    /// </summary>
+    public async Task<IReadOnlyList<MarketProduct>> GetUsdcOnlyProductsAsync(CancellationToken token)
+    {
+        ThrowIfDisposed();
+        using var document = await GetJsonDocumentAsync("products?limit=1000&product_type=SPOT", token)
+            .ConfigureAwait(false);
+        return ParseUsdcOnlyProducts(document.RootElement);
+    }
+
+    internal static IReadOnlyList<MarketProduct> ParseUsdcOnlyProducts(JsonElement root)
+    {
+        var eurBases = ParseEurProducts(root).Select(product => product.BaseCurrency)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return ParseQuoteProducts(root, "USDC")
+            .Where(product => !eurBases.Contains(product.BaseCurrency))
+            .ToList();
+    }
+
+    internal static IReadOnlyList<MarketProduct> ParseEurProducts(JsonElement root) => ParseQuoteProducts(root, "EUR");
+
+    internal static IReadOnlyList<MarketProduct> ParseQuoteProducts(JsonElement root, string quoteCurrency)
     {
         var products = new List<MarketProduct>();
         if (root.ValueKind != JsonValueKind.Object ||
@@ -233,7 +256,7 @@ public sealed class CoinbasePublicClient : IDisposable
             if (string.IsNullOrWhiteSpace(baseCurrency) && id.Contains('-')) baseCurrency = id[..id.IndexOf('-')];
             var status = GetString(item, "status");
             if (string.IsNullOrWhiteSpace(id) ||
-                !quote.Equals("EUR", StringComparison.OrdinalIgnoreCase) ||
+                !quote.Equals(quoteCurrency, StringComparison.OrdinalIgnoreCase) ||
                 ExcludedBases.Contains(baseCurrency) ||
                 (!string.IsNullOrWhiteSpace(status) && !status.Equals("online", StringComparison.OrdinalIgnoreCase)) ||
                 GetBool(item, "trading_disabled") || GetBool(item, "is_disabled") ||
@@ -241,7 +264,7 @@ public sealed class CoinbasePublicClient : IDisposable
             var price = GetDouble(item, "price");
             var quoteVolume = GetDouble(item, "approximate_quote_24h_volume");
             if (quoteVolume <= 0) quoteVolume = Math.Max(0, price * GetDouble(item, "volume_24h"));
-            products.Add(new MarketProduct(id, baseCurrency.ToUpperInvariant(), "EUR", "trading", quoteVolume));
+            products.Add(new MarketProduct(id, baseCurrency.ToUpperInvariant(), quoteCurrency.ToUpperInvariant(), "trading", quoteVolume));
         }
         return products
             .OrderBy(product => MajorCurrencyOrder.GetValueOrDefault(product.BaseCurrency, int.MaxValue))

@@ -59,6 +59,13 @@ public static class AgentCouncil
     public const string FeeAgent = "Agent frais";
     public const string DeepTrendAgent = "Agent tendance de fond";
 
+    /// <summary>
+    /// Seuil d'un avis ACHAT / VENTE affiché (conseil seulement, pas d'ordre) : 15 % suffit,
+    /// car les agents sans signal votent « attendre » et diluent le score. Les entrées des agents
+    /// gardent leur propre seuil (<see cref="AgentTraderSettings.EntryScore"/>).
+    /// </summary>
+    public const double AdviceThreshold = 0.15;
+
     /// <summary>Agents qui donnent une direction (achat / vente). Risque et frais ne font que freiner.</summary>
     public static IReadOnlyList<string> DirectionalAgents { get; } =
         new[] { TrendAgent, BookAgent, MonitorAgent, ConsensusAgent, OscillatorAgent, MarketAgent, DeepTrendAgent };
@@ -104,7 +111,7 @@ public static class AgentCouncil
         var fees = opinions.First(opinion => opinion.Agent == FeeAgent);
         if (fees.Stance == AgentStance.Caution) score *= 1 - 0.6 * fees.Strength;
         score = Math.Clamp(score, -1, 1);
-        var stance = score >= 0.25 ? AgentStance.Buy : score <= -0.25 ? AgentStance.Sell : AgentStance.Neutral;
+        var stance = score >= AdviceThreshold ? AgentStance.Buy : score <= -AdviceThreshold ? AgentStance.Sell : AgentStance.Neutral;
         var buyers = directional.Count(opinion => opinion.Stance == AgentStance.Buy);
         var sellers = directional.Count(opinion => opinion.Stance == AgentStance.Sell);
         var summary = stance switch

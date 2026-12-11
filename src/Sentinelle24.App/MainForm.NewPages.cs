@@ -43,7 +43,13 @@ public sealed partial class MainForm
             Font = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold),
             AutoEllipsis = true
         };
-        bar.Controls.Add(_topBarStatus, 1, 0);
+        // Ligne d'état, puis les trois choix de pilotage (manuel, manuel + IA, IA autonome).
+        var middle = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, BackColor = back, Margin = Padding.Empty };
+        middle.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+        middle.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        middle.Controls.Add(_topBarStatus, 0, 0);
+        middle.Controls.Add(BuildControlModeSelector(back), 0, 1);
+        bar.Controls.Add(middle, 1, 0);
 
         var buttons = new FlowLayoutPanel
         {
@@ -80,7 +86,7 @@ public sealed partial class MainForm
         var agents = _agentTradingEnabled
             ? $"Agents : {(_agentProfile == AgentTraderSettings.ActiveProfile ? "actif" : "prudent")}"
             : "Agents : arrêt";
-        _topBarStatus.Text = $"{quotes}   •   Fictif   •   {pilot}   •   {agents}";
+        _topBarStatus.Text = $"{quotes}   •   Argent fictif   •   {ControlModeLabel(_controlMode)}   •   {pilot}   •   {agents}";
         _topBarStatus.ForeColor = _emergencyActive ? Negative : _lastQuoteRefresh == default ? Warning : Positive;
     }
 
@@ -325,8 +331,10 @@ public sealed partial class MainForm
         grid.Controls.Add(CardWithTitle("DONNÉES", "Sources et sauvegarde",
             TextPanel(
                 "Prix : Coinbase en direct, croisé avec 13 sources (Revolut X, Bitvavo, Binance, Kraken, OKX, Bybit, KuCoin, Bitget, Gate.io, Bitstamp, CoinGecko, CoinPaprika).\n\n" +
-                "Actions, ETF et matières premières : Yahoo Finance, convertis en euros.\n\n" +
-                "Top 15 : analyse automatique au démarrage puis toutes les 15 minutes ; radar complet chaque jour à 06:45.\n\n" +
+                "Actions, ETF, matières, forex, indices : Yahoo Finance, contrôlés avec Nasdaq (actions et ETF américains) " +
+                "et les taux de la BCE (forex), qui prennent le relais si Yahoo ne répond pas. Actualité : Yahoo et Google News.\n\n" +
+                "Top 15 : jusqu'à 250 cryptos analysées au démarrage puis toutes les 15 minutes (Coinbase n'a qu'une trentaine " +
+                "de paires en euros : les autres viennent des paires USDC, converties en €, en analyse seulement).\n\n" +
                 "Portefeuilles, alertes et réglages sont sauvegardés sur ce PC. Aucune clé privée ni retrait possible.")), 2, 1);
 
         scroll.Controls.Add(grid);

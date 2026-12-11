@@ -144,6 +144,8 @@ public sealed partial class MainForm
             .Concat(TradingFocusProducts())
             .Concat(_quickDecisions.Select(result => result.Product))
             .Where(product => !IsTraditional(product))
+            // Les marchés cotés en USDC servent à l'analyse seulement (cours non en euros).
+            .Where(product => !product.EndsWith("-USDC", StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 

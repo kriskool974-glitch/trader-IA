@@ -37,6 +37,13 @@ public sealed partial class MainForm
         _top15Cards.CardClicked += card =>
         {
             if (card.Tag is not AnalysisResult result) return;
+            if (result.Product.EndsWith("-USDC", StringComparison.OrdinalIgnoreCase))
+            {
+                _status.Text = $"{result.Product} n'existe chez Coinbase qu'en USDC : marché analysé (prix convertis en €), " +
+                               "pas de ticket en euros pour l'instant.";
+                if (_top15Summary is not null) _top15Summary.Text = _status.Text;
+                return;
+            }
             _quickProduct = result.Product;
             ShowPage(QuickTradePageIndex);
         };
@@ -53,7 +60,8 @@ public sealed partial class MainForm
         {
             _top15Summary.Text = _latest.Count == 0
                 ? "Classement des marchés crypto en euros de Coinbase, croisé avec 13 sources de prix."
-                : $"{_latest.Count} marchés en euros analysés, 13 sources croisées • " +
+                : $"{_latest.Count} marchés crypto analysés ({_latest.Count - _lastUsdcConverted} en euros" +
+                  (_lastUsdcConverted > 0 ? $" + {_lastUsdcConverted} cotés en USDC, convertis en €" : "") + "), 13 sources croisées • " +
                   (_analysisRefreshInProgress ? "mise à jour en cours…" : $"prochaine mise à jour vers {(_lastAnalysisStarted + BackgroundAnalysisInterval).ToLocalTime():HH:mm}") +
                   " • clic : mode rapide";
         }
@@ -66,7 +74,9 @@ public sealed partial class MainForm
             return new CardListControl.Card(
                 $"#{index + 1}",
                 $"{result.Product.Replace("-EUR", "", StringComparison.OrdinalIgnoreCase)}   •   {result.Decision.ToUpper(culture)}",
-                DecisionPolicy.EligibilityReason(result),
+                (result.Product.EndsWith("-USDC", StringComparison.OrdinalIgnoreCase)
+                    ? "Coté en USDC chez Coinbase (prix convertis en €) : analyse seulement. "
+                    : "") + DecisionPolicy.EligibilityReason(result),
                 color,
                 $"{result.ProbabilityUp:P0} hausse",
                 rising ? Positive : Negative,
