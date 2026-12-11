@@ -59,6 +59,8 @@ public sealed partial class MainForm
             await Shot("8_comptes_agents", AccountsPageIndex, () => _accountTab = "Agents IA");
             await Shot("9_comptes_reel", AccountsPageIndex, () => _accountTab = "Réel");
             await Shot("12_mes_positions", 7);
+            await Shot("15_alertes", 3);
+            await Shot("16_parametres", 11);
             ShowPage(Top15CardsPageIndex);
             await AnalyseAsync();
             await Shot("13_top15", Top15CardsPageIndex);

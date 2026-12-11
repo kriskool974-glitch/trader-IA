@@ -1,0 +1,332 @@
+using System.Globalization;
+using Sentinelle24.Core;
+
+namespace Sentinelle24.App;
+
+/// <summary>
+/// Pages Alertes et Paramètres et barre du haut de l'interface Trader IA (style cartes).
+/// </summary>
+public sealed partial class MainForm
+{
+    private CardListControl? _alertCards;
+    private Label? _topBarStatus;
+
+    // ---------------------------------------------------------------- barre du haut
+
+    private Control BuildTraderTopBar()
+    {
+        var back = Color.FromArgb(2, 11, 20);
+        var bar = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            Height = 92,
+            ColumnCount = 3,
+            BackColor = back,
+            Padding = new Padding(20, 9, 14, 9)
+        };
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 54));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 250));
+
+        var heading = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, BackColor = back };
+        heading.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        heading.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+        heading.Controls.Add(_pageTitle, 0, 0);
+        heading.Controls.Add(_pageSubtitle, 0, 1);
+        bar.Controls.Add(heading, 0, 0);
+
+        _topBarStatus = new Label
+        {
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft,
+            ForeColor = Positive,
+            Font = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold),
+            AutoEllipsis = true
+        };
+        bar.Controls.Add(_topBarStatus, 1, 0);
+
+        var buttons = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = back,
+            WrapContents = false,
+            FlowDirection = FlowDirection.RightToLeft,
+            Padding = new Padding(0, 14, 0, 0)
+        };
+        var full = CreateButton("⛶  Plein écran");
+        full.Height = 38;
+        full.Margin = new Padding(8, 0, 0, 0);
+        full.Click += (_, _) => ToggleFullScreen();
+        _notificationButton.AutoSize = true;
+        _notificationButton.Height = 38;
+        _notificationButton.Dock = DockStyle.None;
+        _notificationButton.Margin = new Padding(8, 0, 0, 0);
+        _notificationButton.Click += (_, _) => NavigateSidebar(3);
+        buttons.Controls.Add(full);
+        buttons.Controls.Add(_notificationButton);
+        bar.Controls.Add(buttons, 2, 0);
+        RefreshTopBarStatus();
+        return bar;
+    }
+
+    /// <summary>Une ligne d'état claire : cours en direct, argent fictif, pilote, agents.</summary>
+    private void RefreshTopBarStatus()
+    {
+        if (_topBarStatus is null || _topBarStatus.IsDisposed) return;
+        var quotes = _lastQuoteRefresh == default
+            ? "●  Cours en attente"
+            : $"●  Cours en direct {_lastQuoteRefresh.ToLocalTime():HH:mm:ss}";
+        var pilot = _emergencyActive ? "ARRÊT D'URGENCE" : _autoTrainingEnabled ? "Pilote en marche" : "Pilote à l'arrêt";
+        var agents = _agentTradingEnabled
+            ? $"Agents IA : {(_agentProfile == AgentTraderSettings.ActiveProfile ? "mode actif" : "mode prudent")}"
+            : "Agents IA à l'arrêt";
+        _topBarStatus.Text = $"{quotes}     •     Argent fictif     •     {pilot}     •     {agents}";
+        _topBarStatus.ForeColor = _emergencyActive ? Negative : _lastQuoteRefresh == default ? Warning : Positive;
+    }
+
+    // ---------------------------------------------------------------- alertes
+
+    private Control BuildAlertCardsPage()
+    {
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1, BackColor = Background };
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.Controls.Add(SectionHeader("MES ALERTES",
+            "Une alerte sonne quand le prix franchit ton seuil. Les alertes de position viennent de l'IA. Clic sur une alerte : la supprimer."), 0, 0);
+
+        var create = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = PanelColor,
+            WrapContents = false,
+            Padding = new Padding(12, 14, 12, 8)
+        };
+        _alertProduct.Width = 120;
+        _alertPrice.Width = 130;
+        var upper = CreateButton("▲  Alerte hausse", true);
+        var lower = CreateButton("▼  Alerte baisse");
+        var suggest = CreateButton("✦  Alertes proposées par l'IA");
+        upper.Click += (_, _) => { AddPriceAlert(true); RefreshAlertCards(); };
+        lower.Click += (_, _) => { AddPriceAlert(false); RefreshAlertCards(); };
+        suggest.Click += (_, _) => { SuggestPriorityAlerts(); RefreshAlertCards(); };
+        create.Controls.AddRange(new Control[]
+        {
+            ToolbarLabel("Marché :"), _alertProduct, ToolbarLabel("Seuil (€) :"), _alertPrice, upper, lower, suggest
+        });
+        layout.Controls.Add(create, 0, 1);
+
+        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
+        _alertCards = new CardListControl
+        {
+            Dock = DockStyle.Top,
+            EmptyText = "Aucune alerte. Crée-en une ci-dessus ou demande à l'IA de les proposer."
+        };
+        _alertCards.CardClicked += card =>
+        {
+            string label;
+            switch (card.Tag)
+            {
+                case PriceAlert price:
+                    label = $"l'alerte {price.Product} à {FormatPrice(price.Target)} €";
+                    break;
+                case PositionAlert position:
+                    label = $"l'alerte de position {position.Product}";
+                    break;
+                default:
+                    return;
+            }
+            if (MessageBox.Show($"Supprimer {label} ?", "Trader IA — alertes", MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            if (card.Tag is PriceAlert p) _priceAlerts.Remove(p);
+            if (card.Tag is PositionAlert a) _positionAlerts.Remove(a);
+            RefreshAlerts();
+            SaveAppState();
+        };
+        scroll.Controls.Add(_alertCards);
+        layout.Controls.Add(scroll, 0, 2);
+        RefreshAlertCards();
+        return layout;
+    }
+
+    private void RefreshAlertCards()
+    {
+        if (_alertCards is null || _alertCards.IsDisposed) return;
+        var culture = CultureInfo.CurrentCulture;
+        var cards = new List<CardListControl.Card>();
+        foreach (var alert in _positionAlerts.OrderByDescending(item => item.CreatedAt))
+        {
+            var critical = alert.Severity == AutomationSeverity.Critical;
+            cards.Add(new CardListControl.Card(
+                alert.CreatedAt.ToLocalTime().ToString("dd/MM HH:mm", culture),
+                $"{ShortName(alert.Product)}   •   POSITION",
+                alert.Message,
+                critical ? Negative : Warning,
+                critical ? "ACTION IA" : "À SURVEILLER",
+                critical ? Negative : Warning,
+                "alerte de l'IA",
+                alert));
+        }
+        foreach (var alert in _priceAlerts)
+        {
+            var current = _quotes.TryGetValue(alert.Product, out var quote) ? quote.Mid : double.NaN;
+            var gap = double.IsNaN(current) || current <= 0 ? double.NaN : alert.Target / current - 1;
+            cards.Add(new CardListControl.Card(
+                alert.CreatedAt.ToLocalTime().ToString("dd/MM HH:mm", culture),
+                $"{ShortName(alert.Product)}   •   {(alert.IsUpper ? "HAUSSE ≥" : "BAISSE ≤")} {FormatPrice(alert.Target)} €",
+                alert.Triggered
+                    ? "Seuil atteint"
+                    : double.IsNaN(gap) ? "Cours en attente" : $"Cours {FormatPrice(current)} € • encore {gap:+0.00 %;-0.00 %}",
+                alert.Triggered ? Positive : alert.IsUpper ? Positive : Negative,
+                alert.Triggered ? "DÉCLENCHÉE" : "ACTIVE",
+                alert.Triggered ? Gold : Foreground,
+                alert.Origin == "Humain" ? "créée par toi" : "proposée par l'IA",
+                alert));
+        }
+        _alertCards.SetCards(cards);
+    }
+
+    // ---------------------------------------------------------------- paramètres
+
+    private Control BuildTraderSettingsPage()
+    {
+        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
+        var grid = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            Height = 1000,
+            ColumnCount = 3,
+            RowCount = 2,
+            BackColor = Background
+        };
+        for (var index = 0; index < 3; index++) grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3f));
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 470));
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 500));
+
+        // 1. Mes ordres fictifs
+        var orders = SettingsColumn();
+        orders.Controls.Add(SettingRow("Montant conseillé (€)", _recommendedOrderAmount));
+        orders.Controls.Add(SettingRow("Stop loss (%)", _stopLossPercent));
+        orders.Controls.Add(SettingRow("Take profit (%)", _takeProfitPercent));
+        orders.Controls.Add(_feeAwareEnabled);
+        orders.Controls.Add(SettingsNote("Mode frais réduits : achat en ordre limite (0,40 %) au lieu d'un ordre au marché (0,60 %)."));
+        grid.Controls.Add(CardWithTitle("MES ORDRES FICTIFS", "Montant, stop loss et take profit par défaut", orders), 0, 0);
+
+        // 2. Agents IA
+        var agents = SettingsColumn();
+        var toggle = CreateButton(_agentTradingEnabled ? "■  Arrêter les agents traders" : "▶  Laisser les agents trader (fictif)", !_agentTradingEnabled);
+        toggle.Height = 36;
+        toggle.Click += (_, _) =>
+        {
+            _agentTradingEnabled = !_agentTradingEnabled;
+            AppendJournal(_agentTradingEnabled
+                ? "Agents IA traders activés sur le compte Agents IA (argent fictif)."
+                : "Agents IA traders arrêtés.");
+            SaveLeverageState();
+            ShowPage(_currentPageIndex);
+        };
+        agents.Controls.Add(toggle);
+        foreach (var (profile, text) in new[]
+                 {
+                     (AgentTraderSettings.PrudentProfile, "Mode prudent — entrée à 45 %"),
+                     (AgentTraderSettings.ActiveProfile, "Mode actif — entrée dès 25 %, vente à découvert")
+                 })
+        {
+            var button = CreateButton((_agentProfile == profile ? "✓  " : "") + text, _agentProfile == profile);
+            button.Height = 36;
+            button.Margin = new Padding(0, 10, 0, 0);
+            button.Click += (_, _) =>
+            {
+                SetAgentProfile(profile, true);
+                ShowPage(_currentPageIndex);
+            };
+            agents.Controls.Add(button);
+        }
+        agents.Controls.Add(SettingsNote(
+            $"Mise par trade {_agentTraderSettings.MarginPerTrade:0} € • levier x{_agentTraderSettings.Leverage:0} • " +
+            $"stop {_agentTraderSettings.StopFraction:P1} • objectif {_agentTraderSettings.TargetFraction:P1} • " +
+            $"{_agentTraderSettings.MaximumPositions} positions max. Tout en argent fictif."));
+        grid.Controls.Add(CardWithTitle("AGENTS IA", "Ils tradent sur leur propre compte fictif", agents), 1, 0);
+
+        // 3. Sécurité
+        var safety = new Panel { Dock = DockStyle.Fill, BackColor = PanelColor, Padding = new Padding(18) };
+        var clearEmergency = CreateButton("Lever l’arrêt d’urgence…");
+        clearEmergency.Dock = DockStyle.Bottom;
+        clearEmergency.AutoSize = false;
+        clearEmergency.Height = 40;
+        clearEmergency.Click += (_, _) => ClearEmergencyWithConfirmation();
+        safety.Controls.Add(_securityDetails);
+        safety.Controls.Add(clearEmergency);
+        grid.Controls.Add(CardWithTitle("SÉCURITÉ", "Compte réel verrouillé ; aucun ordre réel n'est envoyé", safety), 2, 0);
+
+        // 4. Pilote automatique (réglages fins)
+        var pilot = SettingsColumn();
+        pilot.Controls.Add(SettingRow("Marchés à analyser (max.)", _scanProducts));
+        pilot.Controls.Add(SettingRow("Durée d’une bougie", _timeframe));
+        pilot.Controls.Add(SettingRow("Bougies d’historique", _candleCount));
+        pilot.Controls.Add(SettingRow("Rotations max. / jour", _maximumDailyRotations));
+        pilot.Controls.Add(SettingRow("Coût max. des rotations (€)", _maximumDailyRotationCost));
+        pilot.Controls.Add(SettingRow("Corrélation max. (%)", _maximumCorrelationPercent));
+        pilot.Controls.Add(SettingRow("Confirmation rotation (s)", _rotationConfirmationSeconds));
+        pilot.Controls.Add(_continuousRotationEnabled);
+        var defaults = CreateButton("Rétablir les réglages conseillés");
+        defaults.Height = 34;
+        defaults.Margin = new Padding(0, 10, 0, 0);
+        defaults.Click += (_, _) =>
+        {
+            _timeframe.SelectedIndex = 0;
+            _candleCount.Value = 200;
+            _scanProducts.Value = 250;
+            _recommendedOrderAmount.Value = 20;
+            _stopLossPercent.Value = 1.5M;
+            _takeProfitPercent.Value = 4.5M;
+            _maximumDailyRotations.Value = 1;
+            _maximumDailyRotationCost.Value = 2;
+            _maximumCorrelationPercent.Value = 85;
+            _rotationConfirmationSeconds.Value = 15;
+            _continuousRotationEnabled.Checked = false;
+            _feeAwareEnabled.Checked = true;
+            _status.Text = "Réglages conseillés restaurés.";
+        };
+        pilot.Controls.Add(defaults);
+        grid.Controls.Add(CardWithTitle("PILOTE AUTOMATIQUE", "Réglages fins de l'analyse et des rotations", pilot), 0, 1);
+
+        // 5. Téléphone
+        var phone = SettingsColumn();
+        phone.Controls.Add(_androidCompanionEnabled);
+        phone.Controls.Add(_companionStatus);
+        phone.Controls.Add(SettingsNote("Le téléphone voit l'état de l'appli sur le même Wi-Fi, en lecture seule : aucun achat ni réglage possible à distance."));
+        grid.Controls.Add(CardWithTitle("TÉLÉPHONE", "Suivre Trader IA depuis ton téléphone", phone), 1, 1);
+
+        // 6. Données
+        grid.Controls.Add(CardWithTitle("DONNÉES", "Sources et sauvegarde",
+            TextPanel(
+                "Prix : Coinbase en direct, croisé avec 13 sources (Revolut X, Bitvavo, Binance, Kraken, OKX, Bybit, KuCoin, Bitget, Gate.io, Bitstamp, CoinGecko, CoinPaprika).\n\n" +
+                "Actions, ETF et matières premières : Yahoo Finance, convertis en euros.\n\n" +
+                "Top 15 : analyse automatique au démarrage puis toutes les 15 minutes ; radar complet chaque jour à 06:45.\n\n" +
+                "Portefeuilles, alertes et réglages sont sauvegardés sur ce PC. Aucune clé privée ni retrait possible.")), 2, 1);
+
+        scroll.Controls.Add(grid);
+        return scroll;
+    }
+
+    private FlowLayoutPanel SettingsColumn() => new()
+    {
+        Dock = DockStyle.Fill,
+        FlowDirection = FlowDirection.TopDown,
+        WrapContents = false,
+        AutoScroll = true,
+        Padding = new Padding(16, 10, 10, 10),
+        BackColor = PanelColor
+    };
+
+    private Label SettingsNote(string text) => new()
+    {
+        AutoSize = false,
+        Width = 420,
+        Height = 54,
+        ForeColor = Muted,
+        Margin = new Padding(0, 10, 0, 0),
+        Text = text
+    };
+}

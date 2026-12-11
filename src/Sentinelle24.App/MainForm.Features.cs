@@ -526,6 +526,7 @@ public sealed partial class MainForm
             foreach (DataGridViewCell cell in row.Cells) cell.ToolTipText = alert.Message;
         }
 
+        RefreshAlertCards();
         if (newlyTriggered.Count > 0)
         {
             SaveAppState();

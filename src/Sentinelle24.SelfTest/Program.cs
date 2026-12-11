@@ -2030,13 +2030,13 @@ try
         showPage.Invoke(form, new object[] { 0 });
         var settingsButton = AllControls(form)
             .OfType<Button>()
-            .FirstOrDefault(button => button.Text == "Paramètres");
+            .FirstOrDefault(button => button.Text == "⛶  Plein écran");
         Check(
             settingsButton is not null &&
             settingsButton.ClientSize.Width >=
             TextRenderer.MeasureText(settingsButton.Text, settingsButton.Font).Width +
             settingsButton.Padding.Horizontal,
-            "Le bouton Paramètres n’est plus tronqué");
+            "Barre du haut : le bouton Plein écran n’est pas tronqué");
         var simulationCapturePath = Environment.GetEnvironmentVariable("S24_SIMULATION_CAPTURE_PATH");
         if (!string.IsNullOrWhiteSpace(simulationCapturePath))
         {

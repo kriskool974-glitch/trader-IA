@@ -13,7 +13,7 @@ public sealed partial class MainForm
         "COMMAND CENTER",
         "TOP 15 TEMPS RÉEL",
         "CANDIDATS DÉTECTÉS",
-        "ALERTES & RISQUES",
+        "ALERTES",
         "JOURNAL D’EXÉCUTION",
         "ANALYSE MANUELLE",
         "SIMULATIONS",
@@ -53,15 +53,15 @@ public sealed partial class MainForm
         "L’essentiel, les alertes prioritaires et les actions principales",
         "Classement complet, navigation des priorités et explication de la décision",
         "Toutes les cryptos analysées, leur statut et les cinq priorités suivies",
-        "Créer, suivre et supprimer les alertes de prix",
+        "Alertes de prix et alertes de position de l’IA",
         "Historique réel des actions et messages du programme",
         "Lancer et contrôler une analyse des marchés",
         "Piloter l’entraînement et les ordres fictifs",
-        "Suivre les cours, gains et pertes des positions fictives",
+        "Positions du pilote et des agents IA, en argent fictif",
         "État détaillé des 12 sources et quorum adaptatif A/B",
         "Comprendre les critères, l’apprentissage mesuré et le comportement du moteur",
         "Suivre les expériences, la validation et les versions du modèle",
-        "Réglages d’analyse et protections de l’application",
+        "Ordres fictifs, agents IA, pilote automatique, sécurité et téléphone",
         "Mode d’emploi rapide et rappels de sécurité",
         "L’essentiel en un coup d’œil : votre argent fictif, le pilote automatique et la meilleure opportunité",
         "Crypto, actions, ETF et matières premières en euros : acheter / vendre en un clic, stop loss, take profit",
@@ -99,7 +99,7 @@ public sealed partial class MainForm
 
         var right = new Panel { Dock = DockStyle.Fill, BackColor = Background };
         right.Controls.Add(_pageHost);
-        right.Controls.Add(BuildTopBar());
+        right.Controls.Add(BuildTraderTopBar());
         shell.Controls.Add(right, 1, 0);
 
         var root = new TableLayoutPanel
@@ -402,7 +402,7 @@ public sealed partial class MainForm
                 0 => BuildCommandCenterPage(),
                 1 => BuildTop15Page(),
                 2 => BuildCandidatesPage(),
-                3 => BuildAlertsPanel(),
+                3 => BuildAlertCardsPage(),
                 4 => BuildJournalPage(),
                 5 => BuildAnalysisPage(),
                 6 => BuildSimulationPage(),
@@ -410,7 +410,7 @@ public sealed partial class MainForm
                 8 => BuildSourcesPanel(),
                 9 => BuildEvaluationPage(),
                 10 => BuildTrainingPage(),
-                11 => BuildSettingsPage(),
+                11 => BuildTraderSettingsPage(),
                 SimpleHomePageIndex => BuildSimpleHomePage(),
                 MarketsPageIndex => BuildMarketsPage(),
                 QuickTradePageIndex => BuildQuickTradePage(),
@@ -1183,7 +1183,11 @@ public sealed partial class MainForm
         if (color is { } foreground) label.ForeColor = foreground;
     }
 
-    private void RefreshHeaderClock() => _clockLabel.Text = $"Uptime : {(DateTimeOffset.Now - _startedAt):hh\\:mm\\:ss}";
+    private void RefreshHeaderClock()
+    {
+        _clockLabel.Text = $"Uptime : {(DateTimeOffset.Now - _startedAt):hh\\:mm\\:ss}";
+        RefreshTopBarStatus();
+    }
 
     private void AppendJournal(string message)
     {
