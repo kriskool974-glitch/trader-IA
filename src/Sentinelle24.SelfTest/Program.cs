@@ -939,6 +939,53 @@ using (var coinbaseConsensus = JsonDocument.Parse(
           above.Bias == 1 && below.Bias == -1 && KeyLevels.Compute(new[] { 100.0 }, 100) is null,
         "Point clé : pivot, résistance, support, biais haussier au-dessus et baissier en dessous");
 }
+// --- Trader IA 2.5 : stops adaptés à l'agitation, détention minimum, bulletin et pause des agents ---
+{
+    var active = AgentTraderSettings.Active;
+    var calm = active.ProtectionFor(0.01, 0.011);
+    var agitated = active.ProtectionFor(0.04, 0.011);
+    var extreme = active.ProtectionFor(0.30, 0.011);
+    Check(Math.Abs(calm.Stop - 0.025) < 1e-12 && Math.Abs(agitated.Stop - 0.04) < 1e-12 && Math.Abs(extreme.Stop - 0.08) < 1e-12 &&
+          calm.Target >= 2 * calm.Stop + 0.011 - 1e-12 && agitated.Target >= 2 * agitated.Stop + 0.011 - 1e-12 &&
+          AgentTraderSettings.Prudent.ProtectionFor(0.05, 0.011).Stop == AgentTraderSettings.Prudent.StopFraction,
+        "Mode actif : stop d'au moins 2,5 %, plus large quand le marché s'agite (max 8 %), objectif ≥ 2 × stop + frais");
+
+    var holdNow = new DateTimeOffset(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
+    var holdBook = new LeveragedPaperBook("Agents IA", 1_000, new LeverageSettings(10, 0.0005, 0, 0.005, 0));
+    holdBook.TryOpen("BTC-EUR", TradeSide.Long, 100, 2, 99.9, 100.1, 95, 110, holdNow, "Agents", out _, out _);
+    var against = new AgentVerdict(Array.Empty<AgentOpinion>(), AgentStance.Sell, -0.6, "baisse");
+    Check(AgentTrader.Decide(against, "BTC-EUR", holdBook, active, holdNow.AddMinutes(30), null) is null &&
+          AgentTrader.Decide(against, "BTC-EUR", holdBook, active, holdNow.AddHours(3), null) is { Close: true } &&
+          active.EffectiveCooldown >= TimeSpan.FromHours(1) && active.MaximumPositions <= 4,
+        "Mode actif : pas de sortie sur changement d'avis avant 2 h, 1 h de pause par marché, 4 positions max");
+
+    var tracker = new AgentPerformanceTracker(TimeSpan.FromMinutes(30), 0.0065, TimeSpan.Zero, 0.011);
+    var t0 = new DateTimeOffset(2026, 12, 11, 0, 0, 0, TimeSpan.Zero);
+    for (var index = 0; index < 35; index++)
+    {
+        var at = t0.AddMinutes(index * 40);
+        // Le « mauvais » agent dit achat, le bon dit vente, et le prix baisse de 1 % à chaque fois.
+        tracker.Record($"M{index}", new AgentVerdict(new[]
+        {
+            new AgentOpinion(AgentCouncil.TrendAgent, AgentStance.Buy, 0.6, "hausse"),
+            new AgentOpinion(AgentCouncil.BookAgent, AgentStance.Sell, 0.6, "baisse")
+        }, AgentStance.Neutral, 0, "test"), 100, at);
+        tracker.Resolve(_ => 99, at.AddMinutes(31));
+    }
+    var report = tracker.Records().ToDictionary(record => record.Agent);
+    var weights = tracker.Weights();
+    var muted = AgentCouncil.Evaluate(new AgentContext("ETH-EUR", Enumerable.Range(0, 60).Select(index => 100 + index * 0.5).ToList(),
+        null, null, null, Array.Empty<MarketMoveEvent>(), 0), weights);
+    Check(report[AgentCouncil.TrendAgent].Paused && weights[AgentCouncil.TrendAgent] == 0 &&
+          !report[AgentCouncil.BookAgent].Paused && report[AgentCouncil.BookAgent].RecentGrossAverage > 0 &&
+          report[AgentCouncil.TrendAgent].RecentNetEuros(0.011) < 0 && report[AgentCouncil.BookAgent].Wrong == 0 &&
+          muted.Opinions.Any(opinion => opinion.Agent == AgentCouncil.TrendAgent) &&
+          tracker.CoachSummary().Contains("En pause", StringComparison.Ordinal),
+        "Bulletin des agents : gains, pertes, résultat net après frais ; l'agent qui se trompe de sens est mis en pause (poids 0)");
+    var restored = new AgentPerformanceTracker();
+    Check(restored.TryRestore(tracker.Export()) && restored.Records().Single(record => record.Agent == AgentCouncil.TrendAgent).Paused,
+        "Bulletin des agents : la pause et l'historique récent sont conservés à la fermeture de l'appli");
+}
 // --- Étape 4 : barrière réelle Coinbase (verrouillée), signature JWT, bulletin des agents ---
 {
     var gateNow = new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero);

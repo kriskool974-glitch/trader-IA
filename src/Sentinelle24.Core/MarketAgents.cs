@@ -86,11 +86,12 @@ public static class AgentCouncil
             Fees(context)
         };
         // Score de −1 (vente) à +1 (achat) ; la prudence du risque et des frais réduit l'enthousiasme.
+        // Poids 0 = agent mis en pause par le suivi des performances : il ne vote plus.
         double Weight(string agent) =>
             weights is not null && weights.TryGetValue(agent, out var weight) && double.IsFinite(weight)
-                ? Math.Clamp(weight, 0.1, 3)
+                ? weight <= 0 ? 0 : Math.Clamp(weight, 0.1, 3)
                 : 1;
-        var directional = opinions.Where(opinion => DirectionalAgents.Contains(opinion.Agent) && !opinion.Abstains).ToList();
+        var directional = opinions.Where(opinion => DirectionalAgents.Contains(opinion.Agent) && !opinion.Abstains && Weight(opinion.Agent) > 0).ToList();
         var totalWeight = directional.Sum(opinion => Weight(opinion.Agent));
         var score = directional.Sum(opinion => Weight(opinion.Agent) * (opinion.Stance switch
         {
@@ -342,20 +343,42 @@ public sealed record AgentTraderSettings(
     double StopFraction = 0.015,
     double TargetFraction = 0.03,
     int MaximumPositions = 4,
-    TimeSpan? Cooldown = null)
+    TimeSpan? Cooldown = null,
+    TimeSpan? MinimumHold = null,
+    double VolatilityStopMultiple = 0,
+    double MaximumStopFraction = 0.08)
 {
     public TimeSpan EffectiveCooldown => Cooldown ?? TimeSpan.FromMinutes(10);
+    public TimeSpan EffectiveMinimumHold => MinimumHold ?? TimeSpan.Zero;
+
+    /// <summary>
+    /// Stop et objectif d'une nouvelle position. Le stop s'adapte à l'agitation du marché
+    /// (<paramref name="dailyVolatility"/> = écart-type des variations journalières) et ne descend
+    /// jamais sous <see cref="StopFraction"/> ; l'objectif vaut au moins 2 fois le stop, frais compris.
+    /// </summary>
+    public (double Stop, double Target) ProtectionFor(double? dailyVolatility, double roundTripCost)
+    {
+        var stop = StopFraction;
+        if (VolatilityStopMultiple > 0 && dailyVolatility is { } volatility && double.IsFinite(volatility) && volatility > 0)
+            stop = Math.Max(stop, VolatilityStopMultiple * volatility);
+        stop = Math.Min(stop, Math.Max(StopFraction, MaximumStopFraction));
+        var cost = double.IsFinite(roundTripCost) && roundTripCost > 0 ? roundTripCost : 0;
+        var target = Math.Max(TargetFraction, 2 * stop + cost);
+        return (stop, target);
+    }
 
     /// <summary>Réglage d'origine : les agents n'entrent que sur un avis très net (45 %).</summary>
     public static AgentTraderSettings Prudent { get; } = new();
 
     /// <summary>
-    /// Mode actif (argent fictif) : entrée dès 25 % de conviction, achat ou vente à découvert,
-    /// 6 positions, pause de 5 min. Sert à accumuler assez de trades pour juger les agents.
+    /// Mode actif (argent fictif) : entrée dès 30 % de conviction, achat ou vente à découvert.
+    /// Depuis la 2.5 : stop d'au moins 2,5 % adapté à l'agitation du marché (les stops de 1,2 %
+    /// étaient coupés par le simple bruit, frais ~1 %), objectif ≥ 2 × stop + frais, 4 positions,
+    /// 1 h de pause par marché et 2 h de détention minimum avant une sortie sur changement d'avis.
     /// </summary>
     public static AgentTraderSettings Active { get; } = new(
-        EntryScore: 0.25, StopFraction: 0.012, TargetFraction: 0.024, MaximumPositions: 6,
-        Cooldown: TimeSpan.FromMinutes(5));
+        EntryScore: 0.30, StopFraction: 0.025, TargetFraction: 0.05, MaximumPositions: 4,
+        Cooldown: TimeSpan.FromHours(1), MinimumHold: TimeSpan.FromHours(2), VolatilityStopMultiple: 1.0);
 
     public static AgentTraderSettings ForProfile(string? profile) =>
         string.Equals(profile, ActiveProfile, StringComparison.OrdinalIgnoreCase) ? Active : Prudent;
@@ -391,6 +414,8 @@ public static class AgentTrader
             position.Product.Equals(product, StringComparison.OrdinalIgnoreCase));
         if (existing is not null)
         {
+            // Pas de sortie sur simple changement d'avis avant la durée minimale (stop et objectif restent actifs).
+            if (now - existing.OpenedAt < settings.EffectiveMinimumHold) return null;
             var flipped = existing.Side == TradeSide.Long
                 ? verdict.Score <= -settings.EntryScore / 2
                 : verdict.Score >= settings.EntryScore / 2;

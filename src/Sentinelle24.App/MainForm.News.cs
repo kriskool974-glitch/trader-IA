@@ -136,12 +136,12 @@ public sealed partial class MainForm
     private Control BuildTeamPage()
     {
         var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
-        var body = new TableLayoutPanel { Dock = DockStyle.Top, Height = 980, ColumnCount = 1, RowCount = 5, BackColor = Background };
+        var body = new TableLayoutPanel { Dock = DockStyle.Top, Height = 700 + AgentReportHeight, ColumnCount = 1, RowCount = 5, BackColor = Background };
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 60));
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 300));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 310));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, AgentReportHeight));
 
         body.Controls.Add(SectionHeader("ÉQUIPE IA — PYRAMIDE DE DÉCISION",
             "Les spécialistes analysent, chaque chef de classe pondère ceux qui comptent pour son marché, le stratège tranche, le gardien du risque peut bloquer. Tous apprennent de leurs résultats."), 0, 0);
@@ -166,7 +166,7 @@ public sealed partial class MainForm
             Gold), 1, 0);
         body.Controls.Add(direction, 0, 1);
 
-        var mode = _agentProfile == AgentTraderSettings.ActiveProfile ? "mode actif (entrée dès 25 %)" : "mode prudent (entrée à 45 %)";
+        var mode = _agentProfile == AgentTraderSettings.ActiveProfile ? "mode actif (entrée dès 30 %, stops adaptés)" : "mode prudent (entrée à 45 %)";
         body.Controls.Add(TeamCard("▲ EXÉCUTION — AGENTS TRADERS (ARGENT FICTIF)",
             $"Appliquent la décision du stratège sur le compte Agents IA : {(_agentTradingEnabled ? "actifs, " + mode : "à l'arrêt")}. " +
             $"{_agentBook.Positions.Count} position(s) ouverte(s), capital {FormatMoney(_agentBook.Equity)}. Ordres réels verrouillés.",
@@ -196,28 +196,50 @@ public sealed partial class MainForm
             _agentLearning.CoachSummary(), Gold), 3, 1);
         body.Controls.Add(chiefs, 0, 3);
 
-        // Niveau 1 : spécialistes avec leur bilan.
-        var records = _agentLearning.Records().ToDictionary(record => record.Agent, StringComparer.Ordinal);
-        var specialists = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 2, BackColor = Background };
-        for (var index = 0; index < 5; index++) specialists.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
-        specialists.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        specialists.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        var names = AgentCouncil.DirectionalAgents.Append(NewsAgent.Name).Append(AgentCouncil.RiskAgent).Append(AgentCouncil.FeeAgent).ToList();
-        for (var index = 0; index < names.Count && index < 10; index++)
-        {
-            var name = names[index];
-            records.TryGetValue(name, out var record);
-            var detail = record is null || record.Judged == 0
-                ? "Bilan : pas encore d'avis vérifié."
-                : $"Bilan : {record.Correct} justes / {record.Wrong} faux • poids x{record.Weight:0.00}";
-            specialists.Controls.Add(TeamCard($"NIVEAU 1 — {name.Replace("Agent ", "", StringComparison.Ordinal).ToUpperInvariant()}", detail,
-                record is { Judged: > 0 } && record.Weight > 1.05 ? Positive : record is { Judged: > 0 } && record.Weight < 0.95 ? Negative : Foreground),
-                index % 5, index / 5);
-        }
-        body.Controls.Add(specialists, 0, 4);
+        // Niveau 1 : spécialistes, avec leur bulletin (gains, pertes, réussite, résultat net) et la pause automatique.
+        body.Controls.Add(BuildAgentReportCard(), 0, 4);
 
         scroll.Controls.Add(body);
         return scroll;
+    }
+
+    private static IReadOnlyList<string> ReportAgents =>
+        AgentCouncil.DirectionalAgents.Append(NewsAgent.Name).ToList();
+
+    private static int AgentReportHeight => 64 + ReportAgents.Count * 68 + 12;
+
+    /// <summary>Bulletin des agents : chaque avis est vérifié 30 min plus tard ; un agent qui se trompe de sens est mis en pause.</summary>
+    private Control BuildAgentReportCard()
+    {
+        var host = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, BackColor = Background };
+        host.RowStyles.Add(new RowStyle(SizeType.Absolute, 60));
+        host.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var cost = _portfolio.Costs.RoundTripRate;
+        host.Controls.Add(SectionHeader("NIVEAU 1 — BULLETIN DES SPÉCIALISTES",
+            $"Chaque avis est vérifié 30 min plus tard. Résultat : si on avait suivi ses {AgentTrackRecord.RecentWindow} derniers avis avec 100 € chacun, frais ({cost:P1}) déduits. " +
+            $"Pause automatique si, sur {AgentTrackRecord.MinimumForPause} avis ou plus, il se trompe de sens en moyenne."), 0, 0);
+        var list = new CardListControl { Dock = DockStyle.Fill, Cursor = Cursors.Default };
+        var records = _agentLearning.Records().ToDictionary(record => record.Agent, StringComparer.Ordinal);
+        list.SetCards(ReportAgents.Select(name =>
+        {
+            records.TryGetValue(name, out var record);
+            record ??= new AgentTrackRecord(name, 0, 0);
+            var net = record.RecentNetEuros(cost);
+            var status = record.Paused ? "⏸ EN PAUSE" : record.RecentCount < AgentTrackRecord.MinimumForPause ? "en rodage" : "actif";
+            var detail = record.Judged == 0
+                ? "Pas encore d'avis vérifié."
+                : $"{record.Correct} gagnés • {record.Wrong} perdus • {record.HitRate:P0} de réussite • poids ×{record.Weight:0.00}";
+            return new CardListControl.Card(
+                status,
+                name.Replace("Agent ", "", StringComparison.Ordinal),
+                detail,
+                record.Paused ? Negative : record.Judged == 0 ? Muted : record.HitRate >= 0.5 ? Positive : Warning,
+                record.RecentCount == 0 ? "—" : FormatProfitLoss(net),
+                record.RecentCount == 0 ? Muted : net >= 0 ? Positive : Negative,
+                record.RecentCount == 0 ? "résultat net" : $"sur {record.RecentCount} avis, net");
+        }).ToList());
+        host.Controls.Add(list, 0, 1);
+        return host;
     }
 
     private static string StanceWord(AgentStance stance) => stance switch

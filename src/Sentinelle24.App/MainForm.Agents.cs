@@ -140,6 +140,18 @@ public sealed partial class MainForm
     /// Clôtures journalières pour l'agent tendance de fond : renvoie le cache (6 h) et lance le
     /// chargement en arrière-plan s'il manque. Coinbase pour la crypto, Yahoo pour le reste.
     /// </summary>
+    /// <summary>Agitation du marché : écart-type des variations journalières sur 20 jours (null si inconnu).</summary>
+    private double? DailyVolatility(string product)
+    {
+        var closes = DailyCloses(product);
+        if (closes is null || closes.Count < 8) return null;
+        var recent = closes.Where(close => double.IsFinite(close) && close > 0).TakeLast(21).ToList();
+        var returns = recent.Zip(recent.Skip(1), (previous, next) => next / previous - 1).ToList();
+        if (returns.Count < 5) return null;
+        var mean = returns.Average();
+        return Math.Sqrt(returns.Sum(value => (value - mean) * (value - mean)) / (returns.Count - 1));
+    }
+
     private IReadOnlyList<double>? DailyCloses(string product)
     {
         var now = DateTimeOffset.UtcNow;
@@ -295,11 +307,12 @@ public sealed partial class MainForm
                 {
                     var entry = intent.Side == TradeSide.Long ? quote.Ask : quote.Bid;
                     var direction = intent.Side == TradeSide.Long ? 1 : -1;
-                    var stop = entry * (1 - direction * _agentTraderSettings.StopFraction);
-                    var target = entry * (1 + direction * _agentTraderSettings.TargetFraction);
+                    var (stopFraction, targetFraction) = _agentTraderSettings.ProtectionFor(DailyVolatility(product), _portfolio.Costs.RoundTripRate);
+                    var stop = entry * (1 - direction * stopFraction);
+                    var target = entry * (1 + direction * targetFraction);
                     if (_agentBook.TryOpen(product, intent.Side, _agentTraderSettings.MarginPerTrade, _agentTraderSettings.Leverage,
                             quote.Bid, quote.Ask, stop, target, now, "Agents IA", out var opened, out _) && opened is not null)
-                        AppendJournal($"Agents IA : {SideLabel(intent.Side)} x{opened.Leverage:0} {product} à {FormatPrice(opened.EntryPrice)} € — {intent.Reason}");
+                        AppendJournal($"Agents IA : {SideLabel(intent.Side)} x{opened.Leverage:0} {product} à {FormatPrice(opened.EntryPrice)} €, stop {stopFraction:P1}, objectif {targetFraction:P1} — {intent.Reason}");
                 }
                 _agentLastTrade[product] = now;
                 _agentStatuses[product] = AgentTrader.Explain(EvaluateAgents(product), product, _agentBook,

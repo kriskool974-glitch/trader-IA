@@ -236,7 +236,7 @@ public sealed partial class MainForm
         foreach (var (profile, text) in new[]
                  {
                      (AgentTraderSettings.PrudentProfile, "Mode prudent — entrée à 45 %"),
-                     (AgentTraderSettings.ActiveProfile, "Mode actif — entrée dès 25 %, vente à découvert")
+                     (AgentTraderSettings.ActiveProfile, "Mode actif — entrée dès 30 %, vente à découvert, stops larges")
                  })
         {
             var button = CreateButton((_agentProfile == profile ? "✓  " : "") + text, _agentProfile == profile);
@@ -251,7 +251,10 @@ public sealed partial class MainForm
         }
         agents.Controls.Add(SettingsNote(
             $"Mise par trade {_agentTraderSettings.MarginPerTrade:0} € • levier x{_agentTraderSettings.Leverage:0} • " +
-            $"stop {_agentTraderSettings.StopFraction:P1} • objectif {_agentTraderSettings.TargetFraction:P1} • " +
+            (_agentTraderSettings.VolatilityStopMultiple > 0
+                ? $"stop selon l'agitation du marché (au moins {_agentTraderSettings.StopFraction:P1}) • objectif au moins 2 × le stop + frais • " +
+                  $"détention minimum {_agentTraderSettings.EffectiveMinimumHold.TotalHours:0} h • pause {_agentTraderSettings.EffectiveCooldown.TotalMinutes:0} min par marché • "
+                : $"stop {_agentTraderSettings.StopFraction:P1} • objectif {_agentTraderSettings.TargetFraction:P1} • ") +
             $"{_agentTraderSettings.MaximumPositions} positions max. Tout en argent fictif."));
         grid.Controls.Add(CardWithTitle("AGENTS IA", "Ils tradent sur leur propre compte fictif", agents), 1, 0);
 

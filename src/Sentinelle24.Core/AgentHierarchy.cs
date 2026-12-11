@@ -265,14 +265,14 @@ public static class AgentHierarchy
         var chief = ChiefFor(assetClass);
         double Learned(string agent) =>
             learnedWeights is not null && learnedWeights.TryGetValue(agent, out var weight) && double.IsFinite(weight)
-                ? Math.Clamp(weight, 0.1, 3)
+                ? weight <= 0 ? 0 : Math.Clamp(weight, 0.1, 3)
                 : 1;
 
         // Niveau 2 : le chef de classe pondère les spécialistes qui comptent pour ce marché.
         var specialists = council.Opinions
             .Where(opinion => AgentCouncil.DirectionalAgents.Contains(opinion.Agent))
             .Append(news)
-            .Where(opinion => !opinion.Abstains && chief.Weights.TryGetValue(opinion.Agent, out var w) && w > 0)
+            .Where(opinion => !opinion.Abstains && chief.Weights.TryGetValue(opinion.Agent, out var w) && w > 0 && Learned(opinion.Agent) > 0)
             .ToList();
         var total = specialists.Sum(opinion => chief.Weights[opinion.Agent] * Learned(opinion.Agent));
         var chiefScore = total <= 0
