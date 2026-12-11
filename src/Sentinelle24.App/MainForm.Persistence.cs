@@ -60,7 +60,7 @@ public sealed partial class MainForm
                 ApplyTradingSettings(false);
                 return;
             }
-            var state = JsonSerializer.Deserialize<PersistedAppState>(File.ReadAllText(path));
+            var state = JsonSerializer.Deserialize<PersistedAppState>(File.ReadAllText(path), JsonFiles.Compact);
             if (state is null || state.Settings is null || state.Portfolio is null || state.Alerts is null)
             {
                 ApplyTradingSettings(false);
@@ -164,7 +164,7 @@ public sealed partial class MainForm
             var temporary = path + ".tmp";
             File.WriteAllText(temporary, JsonSerializer.Serialize(
                 state,
-                new JsonSerializerOptions { WriteIndented = true }));
+                JsonFiles.Indented));
             File.Move(temporary, path, true);
         }
         catch (Exception exception) when (

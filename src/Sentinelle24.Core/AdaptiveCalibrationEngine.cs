@@ -226,7 +226,7 @@ public sealed class AdaptiveCalibrationEngine
         var directory = Path.GetDirectoryName(path);
         if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
         var temporary = path + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(temporary, JsonSerializer.Serialize(state, JsonFiles.Indented));
         File.Move(temporary, path, true);
     }
 
@@ -239,7 +239,7 @@ public sealed class AdaptiveCalibrationEngine
         try
         {
             if (!File.Exists(path)) return engine;
-            var state = JsonSerializer.Deserialize<LearningState>(File.ReadAllText(path));
+            var state = JsonSerializer.Deserialize<LearningState>(File.ReadAllText(path), JsonFiles.Compact);
             if (state is null || state.Active is null || state.Candidate is null ||
                 state.Pending is null || state.Active.Version < 1 ||
                 !ValidModel(state.Active) || !ValidModel(state.Candidate)) return engine;

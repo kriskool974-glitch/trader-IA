@@ -95,6 +95,6 @@ public sealed partial class MainForm
                 declenchee = alert.Triggered
             })
         };
-        _companionSnapshotJson = JsonSerializer.Serialize(snapshot);
+        _companionSnapshotJson = JsonSerializer.Serialize(snapshot, JsonFiles.Compact);
     }
 }

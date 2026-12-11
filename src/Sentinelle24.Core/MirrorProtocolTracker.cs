@@ -81,7 +81,7 @@ public sealed class MirrorProtocolTracker
         var directory = Path.GetDirectoryName(path);
         if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
         var temporary = path + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(temporary, JsonSerializer.Serialize(state, JsonFiles.Indented));
         File.Move(temporary, path, true);
     }
 
@@ -91,7 +91,7 @@ public sealed class MirrorProtocolTracker
         try
         {
             if (!File.Exists(path)) return tracker;
-            var state = JsonSerializer.Deserialize<List<MirrorDailySummary>>(File.ReadAllText(path));
+            var state = JsonSerializer.Deserialize<List<MirrorDailySummary>>(File.ReadAllText(path), JsonFiles.Compact);
             if (state is null) return tracker;
             tracker._days.AddRange(state
                 .Where(day => day.Samples >= 0 && day.RevolutSamples >= 0 && day.CoinbaseSamples >= 0)

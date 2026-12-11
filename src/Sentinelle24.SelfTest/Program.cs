@@ -744,6 +744,22 @@ using (var coinbaseConsensus = JsonDocument.Parse(
           feeGuard.Stance == AgentStance.Neutral && feeGuard.Summary.Contains("Frais", StringComparison.Ordinal),
         "Agents spécialisés : RSI de survente, climat des marchés, et agent frais qui freine un trade trop petit");
 
+    // --- Sauvegarde de l'apprentissage avec un score pas encore appris (NaN) ---
+    var nanLearningPath = Path.Combine(selfTestData, "learning-nan-test.json");
+    Directory.CreateDirectory(selfTestData);
+    var nanSaved = false;
+    try
+    {
+        new AdaptiveCalibrationEngine().Save(nanLearningPath);
+        nanSaved = File.ReadAllText(nanLearningPath).Contains("NaN", StringComparison.Ordinal);
+    }
+    catch (Exception)
+    {
+        nanSaved = false;
+    }
+    Check(nanSaved && AdaptiveCalibrationEngine.Load(nanLearningPath) is not null,
+        "Apprentissage : sauvegarde et relecture même quand le taux de base n'est pas encore appris (NaN)");
+
     // --- Agent tendance de fond + laboratoire de stratégies ---
     var dailyUp = Enumerable.Range(0, 90).Select(index => 100 * Math.Pow(1.01, index)).ToList();
     var dailyDown = Enumerable.Range(0, 90).Select(index => 100 * Math.Pow(0.99, index)).ToList();

@@ -42,7 +42,7 @@ public sealed partial class MainForm
         try
         {
             if (!File.Exists(LeverageStatePath)) return;
-            var state = JsonSerializer.Deserialize<LeverageFileState>(File.ReadAllText(LeverageStatePath));
+            var state = JsonSerializer.Deserialize<LeverageFileState>(File.ReadAllText(LeverageStatePath), JsonFiles.Compact);
             if (state is null) return;
             _demoLeverage.TryRestore(state.Demo);
             _agentBook.TryRestore(state.Agents);
@@ -64,7 +64,7 @@ public sealed partial class MainForm
             var state = new LeverageFileState(_demoLeverage.Export(), _agentBook.Export(), _agentTradingEnabled,
                 _agentLearning.Export());
             var temporary = LeverageStatePath + ".tmp";
-            File.WriteAllText(temporary, JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(temporary, JsonSerializer.Serialize(state, JsonFiles.Indented));
             File.Move(temporary, LeverageStatePath, true);
         }
         catch (Exception exception)
