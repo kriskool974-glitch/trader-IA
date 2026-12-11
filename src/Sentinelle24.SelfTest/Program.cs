@@ -1849,12 +1849,12 @@ try
             BindingFlags.Instance | BindingFlags.NonPublic);
         Check(
             navigationButtonsField?.GetValue(form) is List<Button> navigationButtons &&
-            navigationButtons.Count == 14 &&
+            navigationButtons.Count == 15 &&
             navigationButtons.All(button =>
                 !button.Text.Contains("ANALYSE MANUELLE", StringComparison.OrdinalIgnoreCase) &&
                 !button.Text.Contains("ÉVALUATION SOURCES", StringComparison.OrdinalIgnoreCase) &&
                 !button.Text.Equals("ÉVALUATION IA", StringComparison.OrdinalIgnoreCase)),
-            "Menu avancé : dix onglets historiques + marchés, mode rapide, moniteur IA et comptes");
+            "Menu avancé : dix onglets historiques + marchés, mode rapide, conseil IA, moniteur IA et comptes");
         Check(
             pageHostField?.GetValue(form) is Panel pageHost && pageHost.AutoScroll,
             "Les pages deviennent défilables sur les écrans plus petits");
