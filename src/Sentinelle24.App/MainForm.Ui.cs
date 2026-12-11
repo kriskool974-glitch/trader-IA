@@ -129,6 +129,7 @@ public sealed partial class MainForm
         Controls.Add(root);
 
         ApplyInterfaceMode(false);
+        ApplyMenuHelp();
         ShowPage(SimpleHomePageIndex);
         ResumeLayout(true);
     }
@@ -298,19 +299,35 @@ public sealed partial class MainForm
         {
             ("⌂  ACCUEIL", SimpleHomePageIndex),
             ("⇅  MARCHÉS", MarketsPageIndex),
-            ("▥  TOP 15", Top15CardsPageIndex),
             ("◆  CONSEIL IA", AdvicePageIndex),
-            ("▲  ÉQUIPE IA", TeamPageIndex),
+            ("☷  MES POSITIONS", 7),
             ("📰  ACTUALITÉ", NewsPageIndex),
+            ("?  AIDE", 12),
+            // Le reste, sous « Pour aller plus loin ».
+            ("▥  TOP 15", Top15CardsPageIndex),
             ("⚡  MODE RAPIDE", QuickTradePageIndex),
+            ("▲  ÉQUIPE IA", TeamPageIndex),
             ("◎  MONITEUR IA", MonitorPageIndex),
             ("▦  COMPTES", AccountsPageIndex),
-            ("☷  MES POSITIONS", 7),
-            ("⚙  PARAMÈTRES", 11),
-            ("?  AIDE", 12)
+            ("⚙  PARAMÈTRES", 11)
         };
         foreach (var entry in simpleEntries)
         {
+            if (entry.PageIndex == Top15CardsPageIndex)
+            {
+                _simpleMoreLabel = new Label
+                {
+                    Text = "POUR ALLER PLUS LOIN",
+                    AutoSize = false,
+                    Width = 190,
+                    Height = 34,
+                    ForeColor = Muted,
+                    Font = new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold),
+                    TextAlign = ContentAlignment.BottomLeft,
+                    Margin = new Padding(14, 10, 0, 4)
+                };
+                menu.Controls.Add(_simpleMoreLabel);
+            }
             var button = CreateNavButton(entry.Text, entry.PageIndex == SimpleHomePageIndex);
             button.Tag = entry.PageIndex;
             button.Click += (_, _) => NavigateSidebar(entry.PageIndex);
@@ -447,6 +464,7 @@ public sealed partial class MainForm
     {
         _advancedInterface = advanced;
         foreach (var button in _simpleNavButtons) button.Visible = !advanced;
+        if (_simpleMoreLabel is not null) _simpleMoreLabel.Visible = !advanced;
         foreach (var button in _navButtons) button.Visible = advanced;
         if (_interfaceModeToggle is not null)
         {
@@ -473,28 +491,32 @@ public sealed partial class MainForm
         var body = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 870,
+            Height = _guideSeen ? 1000 : 1150,
             ColumnCount = 1,
-            RowCount = 4,
+            RowCount = 6,
             BackColor = Background,
             Padding = new Padding(0, 0, 0, 8)
         };
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, _guideSeen ? 0 : 150));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 120));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 340));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 220));
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 230));
+        if (!_guideSeen) body.Controls.Add(BuildWelcomeGuide(), 0, 0);
+        body.Controls.Add(BuildWhatToDoCard(), 0, 1);
 
         var metrics = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, BackColor = Background };
         for (var index = 0; index < 3; index++) metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3f));
         metrics.Controls.Add(CreateMetric("capital", "MON ARGENT FICTIF", FormatMoney(_portfolio.TotalValue), Gold), 0, 0);
         metrics.Controls.Add(CreateMetric("session", "GAIN / PERTE", FormatProfitLoss(_portfolio.TotalProfitLoss), _portfolio.TotalProfitLoss < 0 ? Negative : Positive), 1, 0);
-        metrics.Controls.Add(CreateMetric("positions", "POSITIONS PILOTE • AGENTS IA", PositionsMetric, Foreground), 2, 0);
-        body.Controls.Add(metrics, 0, 0);
+        metrics.Controls.Add(CreateMetric("positions", "POSITIONS : MOI • AGENTS IA", PositionsMetric, Foreground), 2, 0);
+        body.Controls.Add(metrics, 0, 2);
 
         var statusCard = CreateCard();
         statusCard.Margin = new Padding(0, 6, 12, 6);
         statusCard.Controls.Add(_simpleHomeStatus);
-        body.Controls.Add(statusCard, 0, 1);
+        body.Controls.Add(statusCard, 0, 3);
 
         var actions = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, BackColor = Background, Padding = new Padding(0, 4, 12, 4) };
         for (var index = 0; index < 4; index++) actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
@@ -505,9 +527,9 @@ public sealed partial class MainForm
             ToggleAutoTraining();
             UpdateSimpleHome();
         };
-        var analyse = CreateLargeActionButton("ANALYSER", "Classer les marchés Coinbase en euros");
+        var analyse = CreateLargeActionButton("ACTUALISER", "Relancer l'étude des marchés");
         analyse.Click += async (_, _) => await AnalyseAsync();
-        var buy = CreateLargeActionButton("ACHETER LA PRIORITÉ", "Argent fictif, montant conseillé");
+        var buy = CreateLargeActionButton("ACHETER LE MIEUX CLASSÉ", "Argent fictif, montant conseillé");
         buy.Click += async (_, _) => await BuyCurrentPriorityAsync();
         var emergency = CreateLargeActionButton("ARRÊT D’URGENCE", "Plus aucune nouvelle entrée");
         emergency.BackColor = Color.FromArgb(104, 34, 43);
@@ -517,9 +539,9 @@ public sealed partial class MainForm
         actions.Controls.Add(analyse, 1, 0);
         actions.Controls.Add(buy, 2, 0);
         actions.Controls.Add(emergency, 3, 0);
-        body.Controls.Add(actions, 0, 2);
+        body.Controls.Add(actions, 0, 4);
 
-        body.Controls.Add(BuildHomeCandidateStrip(), 0, 3);
+        body.Controls.Add(BuildHomeCandidateStrip(), 0, 5);
         scroll.Controls.Add(body);
         UpdateSimpleHome();
         return scroll;
@@ -545,27 +567,13 @@ public sealed partial class MainForm
         var prices = _lastQuoteRefresh == default
             ? "Cours Coinbase en euros : en attente de la première mise à jour."
             : $"Cours Coinbase en euros : à jour à {_lastQuoteRefresh.ToLocalTime():HH:mm:ss}.";
-        string opportunity;
-        if (_quickDecisions.Count == 0)
-            opportunity = _latest.Count == 0
-                ? "Aucune analyse pour l’instant : cliquez sur ANALYSER."
-                : "Aucune opportunité ne passe toutes les protections pour le moment.";
-        else
-        {
-            var best = _quickDecisions[0];
-            opportunity =
-                $"Meilleure opportunité : {best.Product} — {best.Decision} " +
-                $"(probabilité de hausse {best.ProbabilityUp:P0}, gain net estimé après frais {best.EstimatedNetEdgeFraction:+0.00%;-0.00%;0.00%}).";
-        }
         var costs = _portfolio.Costs;
-        var agents = AgentHomeLine() + "\n    Détail en direct : page MONITEUR IA.";
+        var fees = _feeAwareEnabled.Checked ? costs.MakerEntryRoundTripRate : costs.RoundTripRate;
         _simpleHomeStatus.Text =
-            pilot + "\n\n" + prices + "\n" + opportunity + "\n" + agents + "\n\n" +
-            (_feeAwareEnabled.Checked
-                ? $"Frais Coinbase estimés (mode frais réduits) : achat en ordre limite {costs.MakerRate:P2}, vente {costs.TakerFeeRate:P2}, " +
-                  $"soit environ {costs.MakerEntryRoundTripRate:P2} pour un aller-retour (glissement compris)."
-                : $"Frais Coinbase estimés : {costs.TakerFeeRate:P2} par achat ou vente, " +
-                  $"soit environ {costs.RoundTripRate:P1} pour un aller-retour (glissement compris).");
+            pilot + "\n\n" + AgentHomeLine() + "\n\n" + prices + "\n" +
+            "Tout se passe en argent fictif : aucun vrai euro n'est engagé.\n" +
+            $"Frais simulés : environ {fees:P1} pour un achat puis une revente.";
+        UpdateWhatToDo();
         _simpleHomeStatus.ForeColor = _emergencyActive ? Negative : Foreground;
     }
 
@@ -1066,23 +1074,17 @@ public sealed partial class MainForm
             Padding = new Padding(30),
             Font = new Font("Segoe UI", 11),
             Text =
-                "TRADER IA EN 7 PAGES\n\n" +
-                "• Accueil : ton argent fictif, le pilote automatique et ce que font les agents IA.\n" +
-                "• Marchés : crypto, actions, ETF et matières premières en euros ; achat / vente en un clic.\n" +
-                "• Top 15 : les 15 meilleurs marchés crypto, mis à jour tout seuls toutes les 15 minutes.\n" +
-                "• Conseil IA : l'avis des agents sur chaque marché, leurs raisons et un plan stop / objectif.\n" +
-                "• Équipe IA : la pyramide des agents (spécialistes → chefs par classe → stratège → gardien du risque).\n" +
-                "• Actualité : les nouvelles des marchés, lues aussi par l'agent actualité.\n" +
-                "• Mode rapide : graphique en direct, achat ou vente immédiats avec stop loss et take profit.\n" +
-                "• Moniteur IA : les agents en direct (pourquoi ils attendent, prochain déclencheur) et les mouvements rapides.\n" +
-                "• Comptes et Mes positions : compte démo, compte des agents IA, compte réel verrouillé.\n\n" +
-                "AGENTS IA\n\nMode prudent : entrée à 45 % de conviction. Mode actif : dès 25 %, achat ou vente à découvert. " +
-                "Les agents se notent eux-mêmes et le bulletin dit s'ils sont prêts pour le réel (30 trades, 7 jours, gagnants après frais).\n\n" +
-                "SÉCURITÉ\n\nTout est en argent fictif sur les vrais prix. Aucun ordre réel n'est envoyé : le compte réel reste verrouillé " +
-                "tant que tu ne le décides pas. Un avis des agents n'est jamais une garantie.\n\n" +
-                "VERSION\n\nTrader IA — agents IA, crypto, actions, ETF et matières premières en argent fictif"
+                PlainHelpText
         };
-        return CardWithTitle("MODE D’EMPLOI", "Trader IA en un coup d’œil", help);
+        var host = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, BackColor = PanelColor };
+        host.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        host.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
+        host.Controls.Add(help, 0, 0);
+        var guide = CreateButton("Revoir le guide de démarrage", true);
+        guide.Height = 40;
+        guide.Click += (_, _) => ShowWelcomeGuideAgain();
+        host.Controls.Add(RightButtons(guide), 0, 1);
+        return CardWithTitle("MODE D’EMPLOI", "Trader IA expliqué simplement", host);
     }
 
     private Control BuildActionToolbar(params Control[] controls)

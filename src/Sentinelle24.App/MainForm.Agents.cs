@@ -36,7 +36,7 @@ public sealed partial class MainForm
         AppPaths.DataRoot, "leverage-v1.json");
 
     private sealed record LeverageFileState(LeveragedBookState Demo, LeveragedBookState Agents, bool AgentTradingEnabled,
-        AgentLearningState? Learning = null, string? AgentProfile = null, List<string>? Favorites = null);
+        AgentLearningState? Learning = null, string? AgentProfile = null, List<string>? Favorites = null, bool GuideSeen = false);
 
     // Les agents se notent eux-mêmes : chaque avis est vérifié 30 min plus tard et change leur poids.
     private readonly AgentPerformanceTracker _agentLearning = new();
@@ -53,6 +53,7 @@ public sealed partial class MainForm
             _agentTradingEnabled = state.AgentTradingEnabled;
             _agentLearning.TryRestore(state.Learning);
             SetAgentProfile(state.AgentProfile, false);
+            _guideSeen = state.GuideSeen;
             if (state.Favorites is { Count: > 0 } favorites)
             {
                 _favoriteProducts.Clear();
@@ -73,7 +74,7 @@ public sealed partial class MainForm
         {
             Directory.CreateDirectory(Path.GetDirectoryName(LeverageStatePath)!);
             var state = new LeverageFileState(_demoLeverage.Export(), _agentBook.Export(), _agentTradingEnabled,
-                _agentLearning.Export(), _agentProfile, _favoriteProducts.OrderBy(product => product).ToList());
+                _agentLearning.Export(), _agentProfile, _favoriteProducts.OrderBy(product => product).ToList(), _guideSeen);
             var temporary = LeverageStatePath + ".tmp";
             File.WriteAllText(temporary, JsonSerializer.Serialize(state, JsonFiles.Indented));
             File.Move(temporary, LeverageStatePath, true);

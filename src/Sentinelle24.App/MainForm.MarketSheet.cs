@@ -50,15 +50,15 @@ public sealed partial class MainForm
         var level = price > 0 ? KeyLevelFor(product, price) : null;
         if (level is null)
         {
-            lines.Add("SIGNAL DE TRADING");
-            lines.Add("Point clé : en calcul (historique en chargement)");
+            lines.Add("TENDANCE DU MOMENT");
+            lines.Add("Prix repère : en calcul (historique en chargement)");
         }
         else
         {
-            lines.Add("SIGNAL DE TRADING — " + (level.Bias > 0 ? "biais haussier" : level.Bias < 0 ? "biais baissier" : "indécis"));
-            lines.Add($"Point clé : {FormatPrice(level.Pivot)} €");
-            lines.Add($"▲ Au-dessus : haussier, objectif {FormatPrice(level.Resistance)} €");
-            lines.Add($"▼ En dessous : baissier, objectif {FormatPrice(level.Support)} €");
+            lines.Add("TENDANCE DU MOMENT : " + (level.Bias > 0 ? "plutôt à la hausse" : level.Bias < 0 ? "plutôt à la baisse" : "hésitante"));
+            lines.Add($"Prix repère : {FormatPrice(level.Pivot)} €");
+            lines.Add($"▲ Au-dessus, il peut monter vers {FormatPrice(level.Resistance)} €");
+            lines.Add($"▼ En dessous, il peut baisser vers {FormatPrice(level.Support)} €");
         }
         var depth = _depthCache.TryGetValue(product, out var cached) && DateTimeOffset.UtcNow - cached.At < DepthCacheAge * 3
             ? cached.Depth
@@ -66,11 +66,11 @@ public sealed partial class MainForm
         if (depth is not null)
         {
             var sentiment = BookSentiment.FromDepth(depth);
-            lines.Add($"Carnet : {sentiment.BuyerShare:P0} acheteurs / {sentiment.SellerShare:P0} vendeurs");
+            lines.Add($"En ce moment : {sentiment.BuyerShare:P0} d'acheteurs, {sentiment.SellerShare:P0} de vendeurs");
         }
-        lines.Add($"Horaires : {TradingHours(product)}");
+        lines.Add($"Ouvert : {TradingHours(product)}");
         if (IsTraditional(product)) lines.Add("État : " + AssetMarketState(product));
-        lines.Add($"Frais aller-retour : {_portfolio.Costs.RoundTripRate:P2} (fictif)");
+        lines.Add($"Frais achat + revente : {_portfolio.Costs.RoundTripRate:P1} (fictif)");
         return string.Join("\n", lines);
     }
 

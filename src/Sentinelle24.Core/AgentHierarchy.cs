@@ -332,12 +332,12 @@ public static class AgentHierarchy
         var stance = final >= 0.25 ? AgentStance.Buy : final <= -0.25 ? AgentStance.Sell : AgentStance.Neutral;
         var summary = stance switch
         {
-            AgentStance.Buy => $"{chief.Name} et stratège : ACHAT ({final:P0}).",
-            AgentStance.Sell => $"{chief.Name} et stratège : VENTE ({-final:P0}).",
-            _ => $"{chief.Name} et stratège : attendre ({final:+0 %;-0 %;0 %})."
+            AgentStance.Buy => $"Avis des agents : ACHETER (confiance {final:P0}).",
+            AgentStance.Sell => $"Avis des agents : VENDRE (confiance {-final:P0}).",
+            _ => "Avis des agents : ATTENDRE."
         };
-        if (!marketOpen) summary += " Marché fermé.";
-        if (veto) summary += " Veto du gardien du risque.";
+        if (!marketOpen) summary += " Marché fermé pour l'instant.";
+        if (veto) summary += " Bloqué par sécurité : risque trop élevé.";
         var opinions = council.Opinions.Append(news).ToList();
         return new HierarchyVerdict(council, news, chief, chiefScore, chiefReason, final, strategist, veto, riskReason,
             new AgentVerdict(opinions, stance, final, summary));

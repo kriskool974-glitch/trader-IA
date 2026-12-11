@@ -430,24 +430,34 @@ public sealed partial class MainForm
         if (showRecommended) top.Controls.Add(BuildRecommendedFavoritesBar(), 0, 2);
         // Ligne 1 : catégories, Favoris en premier (comme XTrend), puis 24/7 et les classes d'actifs.
         var categories = new FlowLayoutPanel { Dock = DockStyle.Fill, BackColor = Background, WrapContents = false, Padding = new Padding(0, 6, 0, 0) };
-        Button Chip(string text, bool selected, Action onClick)
+        Button Chip(string text, bool selected, Action onClick, string help = "")
         {
             var chip = CreateButton(text, selected);
+            if (help.Length > 0) _toolTip.SetToolTip(chip, help);
             chip.Height = 36;
             chip.Margin = new Padding(0, 0, 8, 0);
             chip.Click += (_, _) => onClick();
             categories.Controls.Add(chip);
             return chip;
         }
-        Chip("★  FAVORIS", _marketScope == MarketScopeFavorites, () => SelectMarketScope(MarketScopeFavorites, _assetClassFilter));
-        Chip("24/7  OUVERTS", _marketScope == MarketScopeOpen, () => SelectMarketScope(MarketScopeOpen, _assetClassFilter));
+        Chip("★  FAVORIS", _marketScope == MarketScopeFavorites, () => SelectMarketScope(MarketScopeFavorites, _assetClassFilter), "Les marchés que tu suis (clique l'étoile ☆ d'un marché pour l'ajouter)");
+        Chip("24/7  OUVERTS", _marketScope == MarketScopeOpen, () => SelectMarketScope(MarketScopeOpen, _assetClassFilter), "Tout ce qu'on peut acheter maintenant : les cryptos jour et nuit, plus les marchés ouverts");
         foreach (var assetClass in MarketClasses)
         {
             var label = TraditionalMarkets.ClassLabel(assetClass).ToUpperInvariant();
             Chip(label, _marketScope == MarketScopeClass && assetClass == _assetClassFilter,
-                () => SelectMarketScope(MarketScopeClass, assetClass));
+                () => SelectMarketScope(MarketScopeClass, assetClass), assetClass switch
+                {
+                    AssetClass.Crypto => "Bitcoin, Ethereum et les autres cryptos, en euros (Coinbase)",
+                    AssetClass.Action => "Actions de grandes entreprises (Apple, LVMH, Airbus…)",
+                    AssetClass.Etf => "Paniers d'actions tout prêts (S&P 500, MSCI World…)",
+                    AssetClass.MatierePremiere => "Or, argent, pétrole…",
+                    AssetClass.Forex => "Devises : combien vaut 1 dollar, 1 livre, 1 yen… en euros",
+                    AssetClass.Indice => "Indices boursiers : CAC 40, DAX, S&P 500, Nasdaq…",
+                    _ => "Petits contrats sur les indices, l'or ou le pétrole"
+                });
         }
-        Chip("📰  ACTUALITÉ", false, () => NavigateSidebar(NewsPageIndex));
+        Chip("📰  ACTUALITÉ", false, () => NavigateSidebar(NewsPageIndex), "Les nouvelles des marchés");
         top.Controls.Add(categories, 0, 0);
 
         // Ligne 2 : tri et recherche dans la catégorie choisie.
@@ -728,7 +738,7 @@ public sealed partial class MainForm
             ForeColor = Foreground,
             BackColor = PanelColor,
             Font = new Font("Segoe UI", 9.5f),
-            Text = "SIGNAL DE TRADING\nPoint clé : en calcul…",
+            Text = "TENDANCE DU MOMENT\nPrix repère : en calcul…",
             Padding = new Padding(10, 8, 6, 6),
             Margin = new Padding(0, 0, 0, 8)
         };
