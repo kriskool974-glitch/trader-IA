@@ -48,29 +48,37 @@ public sealed partial class MainForm
 
     private Control BuildAgentFeedHeader()
     {
-        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, BackColor = Background };
+        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, BackColor = Background };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 180));
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 180));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
         var header = SectionHeader("AGENTS IA EN DIRECT", "");
         _agentFeedSummary = header.Controls.OfType<Label>().Last();
         panel.Controls.Add(header, 0, 0);
-        foreach (var (profile, text, column) in new[]
+        var buttons = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Background,
+            WrapContents = false,
+            FlowDirection = FlowDirection.RightToLeft,
+            Padding = new Padding(0, 10, 0, 0)
+        };
+        foreach (var (profile, text) in new[]
                  {
-                     (AgentTraderSettings.PrudentProfile, "Mode prudent", 1),
-                     (AgentTraderSettings.ActiveProfile, "Mode actif", 2)
+                     (AgentTraderSettings.ActiveProfile, "Mode actif"),
+                     (AgentTraderSettings.PrudentProfile, "Mode prudent")
                  })
         {
-            var button = CreateButton(text, _agentProfile == profile);
-            button.Dock = DockStyle.Fill;
-            button.Margin = new Padding(6, 8, 0, 6);
+            var button = CreateButton((_agentProfile == profile ? "✓ " : "") + text, _agentProfile == profile);
+            button.Height = 34;
+            button.Margin = new Padding(8, 0, 0, 0);
             button.Click += (_, _) =>
             {
                 SetAgentProfile(profile, true);
                 ShowPage(_currentPageIndex);
             };
-            panel.Controls.Add(button, column, 0);
+            buttons.Controls.Add(button);
         }
+        panel.Controls.Add(buttons, 1, 0);
         return panel;
     }
 

@@ -1,4 +1,4 @@
-﻿# Publie Trader IA puis construit installateur_final\TraderIA_1.1.2.msi (WiX Toolset 5 : dotnet tool install --global wix --version 5.0.2).
+﻿# Publie Trader IA puis construit installateur_final\TraderIA_1.1.3.msi (WiX Toolset 5 : dotnet tool install --global wix --version 5.0.2).
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 & (Join-Path $projectRoot 'PUBLIER_TRADER_IA.ps1')
@@ -9,7 +9,7 @@ New-Item -ItemType Directory -Path $output -Force | Out-Null
 Push-Location (Join-Path $projectRoot 'installer')
 try {
     # Pas de validation ICE à la construction (wix build ne la lance pas).
-    & $wix build 'TraderIA.wxs' -arch x64 -culture fr-FR -o (Join-Path $output 'TraderIA_1.1.2.msi')
+    & $wix build 'TraderIA.wxs' -arch x64 -culture fr-FR -o (Join-Path $output 'TraderIA_1.1.3.msi')
     if ($LASTEXITCODE -ne 0) { throw "Échec de WiX ($LASTEXITCODE)." }
 }
 finally { Pop-Location }
