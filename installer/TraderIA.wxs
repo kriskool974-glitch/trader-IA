@@ -1,0 +1,49 @@
+<!-- Installateur Windows Installer (.msi) de Trader IA, WiX Toolset 5.
+     Installation par utilisateur (sans droits administrateur), raccourcis Bureau et menu Démarrer.
+     Construit par CONSTRUIRE_MSI_TRADER_IA.ps1 après PUBLIER_TRADER_IA.ps1. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Trader IA"
+           Manufacturer="Christophe B."
+           Version="1.1.0"
+           UpgradeCode="D40A40F9-456A-420D-8B77-F9AF317C0BD8"
+           Scope="perUser"
+           Language="1036"
+           Codepage="1252"
+           InstallerVersion="500">
+    <SummaryInformation Description="Trader IA — crypto, actions, ETF, matières premières, agents IA (argent fictif)" Manufacturer="Christophe B." />
+    <MajorUpgrade DowngradeErrorMessage="Une version plus récente de Trader IA est déjà installée." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="TraderIA.ico" SourceFile="..\src\Sentinelle24.App\TraderIA.ico" />
+    <Property Id="ARPPRODUCTICON" Value="TraderIA.ico" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsDir" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="TraderIA" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="DesktopFolder" />
+
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Files Include="..\publication\TraderIA\**" />
+    </ComponentGroup>
+
+    <Component Id="Shortcuts" Directory="INSTALLFOLDER" Guid="725B4202-DDFD-43AC-8FE1-4EF72BF59997">
+      <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Trader IA"
+                Description="Trader IA — agents IA, argent fictif" Target="[INSTALLFOLDER]TraderIA.exe"
+                WorkingDirectory="INSTALLFOLDER" Icon="TraderIA.ico" />
+      <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="Trader IA"
+                Description="Trader IA — agents IA, argent fictif" Target="[INSTALLFOLDER]TraderIA.exe"
+                WorkingDirectory="INSTALLFOLDER" Icon="TraderIA.ico" />
+      <RemoveFolder Id="RemoveProgramsDir" Directory="ProgramsDir" On="uninstall" />
+      <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+      <RegistryValue Root="HKCU" Key="Software\TraderIA" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+
+    <Feature Id="Main" Title="Trader IA" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="Shortcuts" />
+    </Feature>
+  </Package>
+</Wix>
