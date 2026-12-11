@@ -23,12 +23,12 @@ public static class NewsAgent
     private static readonly string[] Positive =
     {
         "hausse", "bondit", "grimpe", " record", "envol", "rebond", "progresse", "s'apprécie", "optimis", " achat",
-        "surge", "soar", "rally", " jump", " gain", "record high", "bullish", " beat", "upgrade", " rise", " rises", "climb"
+        "rebondit", " monte", " gagne", "flambe", "remonte", "s'envole", "surge", "soar", "rally", " jump", " gain", "record high", "bullish", " beat", "upgrade", " rise", " rises", "climb"
     };
 
     private static readonly string[] Negative =
     {
-        "baisse", "chute", "plonge", "recul", "effondr", "krach", "crash", "inquiét", "craint", "pessimis", "vente massive",
+        "baisse", "chute", "plonge", "recul", "effondr", "krach", "crash", "inquiét", "craint", "inquiè", "sous pression", " lâche", " perd", "repli", "dégringol", "pessimis", "vente massive",
         "plunge", "slump", " fall", " falls", " drop", "tumble", "bearish", "downgrade", "selloff", "sell-off", " fear", " hack", "lawsuit"
     };
 

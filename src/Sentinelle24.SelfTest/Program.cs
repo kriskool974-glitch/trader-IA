@@ -929,6 +929,16 @@ using (var coinbaseConsensus = JsonDocument.Parse(
     Check(split.FinalScore < go.FinalScore && split.StrategistReason.Contains("pas d'accord", StringComparison.Ordinal),
         "Pyramide : désaccord chef / conseil = conviction réduite");
 }
+// --- Trader IA 2.3 : point clé (signal haussier / baissier) ---
+{
+    var closes = new[] { 100.0, 104, 98, 102, 101 };
+    var above = KeyLevels.Compute(closes, 106);
+    var below = KeyLevels.Compute(closes, 95);
+    Check(above is not null && below is not null && Math.Abs(above.Pivot - (104 + 98 + 101) / 3.0) < 1e-9 &&
+          above.Resistance > above.Pivot && above.Support < above.Pivot &&
+          above.Bias == 1 && below.Bias == -1 && KeyLevels.Compute(new[] { 100.0 }, 100) is null,
+        "Point clé : pivot, résistance, support, biais haussier au-dessus et baissier en dessous");
+}
 // --- Étape 4 : barrière réelle Coinbase (verrouillée), signature JWT, bulletin des agents ---
 {
     var gateNow = new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero);

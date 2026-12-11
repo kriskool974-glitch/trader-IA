@@ -66,7 +66,7 @@ public sealed partial class MainForm
         "Ordres fictifs, agents IA, pilote automatique, sécurité et téléphone",
         "Mode d’emploi rapide et rappels de sécurité",
         "L’essentiel en un coup d’œil : votre argent fictif, le pilote automatique et la meilleure opportunité",
-        "Crypto, actions, ETF et matières premières en euros : acheter / vendre en un clic, stop loss, take profit",
+        "Favoris, 24/7, crypto, actions, ETF, matières premières, forex, indices et mini-contrats, en euros",
         "Graphique en direct 1 s à 5 min, achat et vente immédiats avec take profit et stop loss",
         "Chutes et hausses rapides détectées, rebonds, et vos ordres limités en attente",
         "Compte réel (verrouillé), compte démo et compte des agents IA : levier, positions, copie des agents",

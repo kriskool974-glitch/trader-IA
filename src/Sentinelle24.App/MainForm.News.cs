@@ -118,7 +118,9 @@ public sealed partial class MainForm
             var tone = item.Tone;
             var color = tone > 0 ? Positive : tone < 0 ? Negative : Muted;
             return new CardListControl.Card(
-                item.PublishedUtc.ToLocalTime().ToString("dd/MM HH:mm", culture),
+                item.PublishedUtc.ToLocalTime().Date == DateTime.Today
+                    ? item.PublishedUtc.ToLocalTime().ToString("HH:mm", culture)
+                    : item.PublishedUtc.ToLocalTime().ToString("dd/MM", culture),
                 item.Title,
                 markets.Count > 0 ? "Marchés : " + string.Join(", ", markets) : item.Source,
                 color,
@@ -186,7 +188,7 @@ public sealed partial class MainForm
                 $"Écoute : {chief.Focus}.\n" +
                 (mine.Count == 0
                     ? "Pas encore de marché évalué."
-                    : $"{mine.Count} marché(s) : {chiefBuys} achat, {chiefSells} vente • avis moyen {average:+0 %;-0 %;0 %}"),
+                    : $"{mine.Count} marché(s) : {chiefBuys} achat, {chiefSells} vente"),
                 average > 0.1 ? Positive : average < -0.1 ? Negative : Foreground), position % 4, position / 4);
             position++;
         }
@@ -208,7 +210,7 @@ public sealed partial class MainForm
             var detail = record is null || record.Judged == 0
                 ? "Bilan : pas encore d'avis vérifié."
                 : $"Bilan : {record.Correct} justes / {record.Wrong} faux • poids x{record.Weight:0.00}";
-            specialists.Controls.Add(TeamCard($"NIVEAU 1 — {name.ToUpperInvariant()}", detail,
+            specialists.Controls.Add(TeamCard($"NIVEAU 1 — {name.Replace("Agent ", "", StringComparison.Ordinal).ToUpperInvariant()}", detail,
                 record is { Judged: > 0 } && record.Weight > 1.05 ? Positive : record is { Judged: > 0 } && record.Weight < 0.95 ? Negative : Foreground),
                 index % 5, index / 5);
         }

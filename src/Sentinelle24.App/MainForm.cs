@@ -424,7 +424,7 @@ public sealed partial class MainForm : Form
             _riskSettings,
             (double)_recommendedOrderAmount.Value,
             _rotationGovernance);
-        Text = "Trader IA — crypto, actions, ETF, matières premières • agents IA • argent fictif";
+        Text = "Trader IA — crypto, actions, ETF, forex, indices, mini-contrats • agents IA • argent fictif";
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { /* icône par défaut */ }
         Width = 1660;
         Height = 1000;

@@ -418,13 +418,16 @@ public sealed partial class MainForm
     private Control BuildMarketsPage()
     {
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, BackColor = Background };
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
+        var showRecommended = _marketScope == MarketScopeFavorites && RecommendedFavorites().Count > 0;
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, showRecommended ? 196 : 150));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        var top = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1, BackColor = Background };
+        var top = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 4, ColumnCount = 1, BackColor = Background };
         top.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
         top.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        top.RowStyles.Add(new RowStyle(SizeType.Absolute, showRecommended ? 46 : 0));
         top.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
+        if (showRecommended) top.Controls.Add(BuildRecommendedFavoritesBar(), 0, 2);
         // Ligne 1 : catégories, Favoris en premier (comme XTrend), puis 24/7 et les classes d'actifs.
         var categories = new FlowLayoutPanel { Dock = DockStyle.Fill, BackColor = Background, WrapContents = false, Padding = new Padding(0, 6, 0, 0) };
         Button Chip(string text, bool selected, Action onClick)
@@ -489,7 +492,7 @@ public sealed partial class MainForm
             Text = "Cliquez sur « Acheter » pour ouvrir le ticket d'ordre (stop loss, take profit). " +
            "« Vendre » revend ce que vous détenez, ou ouvre une vente à découvert. ★ = favori. Pastille IA = avis des agents."
         };
-        top.Controls.Add(_marketStatus, 0, 2);
+        top.Controls.Add(_marketStatus, 0, 3);
         layout.Controls.Add(top, 0, 0);
 
         var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
@@ -504,6 +507,7 @@ public sealed partial class MainForm
         _marketList.FavoriteToggled += product =>
         {
             if (!_favoriteProducts.Remove(product)) _favoriteProducts.Add(product);
+            SaveLeverageState();
             RefreshMarketList();
         };
         scroll.Controls.Add(_marketList);
@@ -717,7 +721,20 @@ public sealed partial class MainForm
             Text = "🤖 Agents IA : lecture du marché…",
             Padding = new Padding(4, 6, 4, 4)
         };
+        _quickMarketSheet = new Label
+        {
+            Dock = DockStyle.Top,
+            Height = 150,
+            ForeColor = Foreground,
+            BackColor = PanelColor,
+            Font = new Font("Segoe UI", 9.5f),
+            Text = "SIGNAL DE TRADING\nPoint clé : en calcul…",
+            Padding = new Padding(10, 8, 6, 6),
+            Margin = new Padding(0, 0, 0, 8)
+        };
         agentsHost.Controls.Add(_quickAgentCards);
+        agentsHost.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 8, BackColor = Background });
+        agentsHost.Controls.Add(_quickMarketSheet);
         agentsHost.Controls.Add(_quickAgentSummary);
         middle.Controls.Add(agentsHost, 1, 0);
         layout.Controls.Add(middle, 0, 1);
@@ -997,6 +1014,7 @@ public sealed partial class MainForm
         if (_quickAgentCards is null || _quickAgentCards.IsDisposed) return;
         var verdict = EvaluateAgents(_quickProduct);
         _quickAgentCards.SetCards(AgentCards(verdict));
+        UpdateQuickMarketSheet();
         if (_quickAgentSummary is not null)
         {
             _quickAgentSummary.Text = "🤖 " + verdict.Summary;
