@@ -1050,6 +1050,26 @@ using (var coinbaseConsensus = JsonDocument.Parse(
               .Any(r => r.Strategy.StartsWith("Validation glissante", StringComparison.Ordinal)),
         "Labo : validation glissante (choix sur 1 an, test sur les 90 jours suivants), aucun trade avant la 1re fenêtre");
 }
+// --- Banc d'essai des agents (rejoués heure par heure, frais du comptant) ---
+{
+    Check(AgentLab.Hold(new[] { 0, 1, 0, 0, -1, 0, 1 }, false).SequenceEqual(new[] { 0, 1, 1, 1, 0, 0, 1 }) &&
+          AgentLab.Hold(new[] { 0, 1, 0, -1, 0 }, true).SequenceEqual(new[] { 0, 1, 1, -1, -1 }),
+        "Banc des agents : on suit l'avis d'achat jusqu'à un avis contraire (un avis neutre ne fait pas sortir)");
+    var benchCandles = new Dictionary<string, IReadOnlyList<Candle>>();
+    foreach (var (name, drift) in new[] { ("A-EUR", 1.0004), ("B-EUR", 0.9997), ("C-EUR", 1.0001) })
+        benchCandles[name] = Enumerable.Range(0, 24 * 90).Select(i =>
+        {
+            var close = 100 * Math.Pow(drift, i) * (1 + 0.02 * Math.Sin(i / 17.0));
+            return new Candle(1_700_000_000L + i * 3600L, close * 0.998, close * 1.002, close, close, 1);
+        }).ToList();
+    var bench = AgentLab.Run(benchCandles, LabCosts.Taker);
+    Check(bench.Count == 3 * AgentLab.TestedAgents.Count &&
+          bench.Any(r => r.Agent == AgentCouncil.TrendAgent && r.BuyCalls > 0 && r.SellCalls > 0) &&
+          bench.Any(r => r.Agent == AgentCouncil.MarketAgent && r.BuyCalls + r.SellCalls > 0) &&
+          bench.Any(r => r.Agent == AgentCouncil.DeepTrendAgent && r.BuyCalls > 0) &&
+          bench.All(r => double.IsFinite(r.Baseline24h)),
+        "Banc des agents : chaque agent rejouable donne des avis sur l'historique et est comparé au hasard");
+}
 // --- Étape 4 : barrière réelle Coinbase (verrouillée), signature JWT, bulletin des agents ---
 {
     var gateNow = new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero);

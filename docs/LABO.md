@@ -20,3 +20,24 @@ est la moins mauvaise, surtout grâce à la vente pendant une longue baisse : el
 agent parmi d'autres (« Agent tendance de fond »), pas une stratégie à suivre seule.
 Les agents restent en argent fictif ; le compte réel reste verrouillé tant que le bulletin
 des agents (compte miroir du réel depuis la 2.6) n'a pas rempli ses 7 critères.
+
+## Validation glissante (2.7, 11/12/2026, demandée par l'audit Gemini)
+
+Tendance de fond journalière : sur chaque année glissante on choisit le meilleur couple de moyennes
+(10/30, 20/50 ou 30/100), puis on l'applique sans le revoir aux 90 jours suivants. Seule la 2e année
+est donc « jamais vue » (13 à 23 trades par crypto : échantillon encore petit). Frais du comptant.
+
+| Crypto | Achat seul (seul possible en réel) | Achat + vente |
+|---|---|---|
+| BTC | −22 % à −25 % | +4 % à +8 % |
+| ETH | −28 % à −30 % | +25 % à +29 % |
+| SOL | ≈ 0 % (3 trades) | +29 % à +34 % |
+| XRP | −9 % (2 trades) | +48 % à +52 % |
+| ADA | −16 % à −18 % | +10 % à +15 % |
+| LINK | −2 % à −5 % | +7 % à +12 % |
+
+(fourchette = entrée en ordre limite / entrée au marché ; pire baisse achat + vente : 22 à 44 %)
+
+Conclusion : hors échantillon, l'**achat seul perd** (ou ne fait rien) sur les 6 cryptos : rien d'exploitable
+au comptant. L'achat + vente gagne sur les 6, mais grâce aux ventes pendant une année de forte baisse,
+avec peu de trades et de grosses baisses : ce n'est pas faisable en réel au comptant et pas assez prouvé.

@@ -3,6 +3,53 @@ using System.Text.Json.Serialization;
 using System.Globalization;
 using Sentinelle24.Core;
 
+if (args.Length > 0 && args[0] == "--agents")
+{
+    // Banc d'essai des agents : chaque agent rejoué heure par heure sur 2 ans, frais du comptant.
+    var agentsOut = args.Length > 1 ? Path.GetFullPath(args[1]) : Path.Combine(Environment.CurrentDirectory, "agents");
+    Directory.CreateDirectory(agentsOut);
+    var symbols = args.Length > 2 ? args.Skip(2).ToArray() : new[] { "BTC-EUR", "ETH-EUR", "SOL-EUR", "XRP-EUR", "ADA-EUR", "LINK-EUR" };
+    var data = new Dictionary<string, IReadOnlyList<Candle>>();
+    foreach (var symbol in symbols)
+    {
+        var cache = Path.Combine(agentsOut, symbol + ".json");
+        try
+        {
+            if (File.Exists(cache))
+            {
+                var rows = JsonSerializer.Deserialize<double[][]>(await File.ReadAllTextAsync(cache))!;
+                data[symbol] = rows.Select(r => new Candle((long)r[0], r[1], r[2], r[3], r[4], r[5])).ToList();
+            }
+            else
+            {
+                data[symbol] = await StrategyLab.DownloadHourlyAsync(symbol, "730d", CancellationToken.None);
+                await File.WriteAllTextAsync(cache,
+                    JsonSerializer.Serialize(data[symbol].Select(c => new[] { c.UnixTime, c.Low, c.High, c.Open, c.Close, c.Volume })));
+            }
+            Console.WriteLine($"{symbol}: {data[symbol].Count} bougies 1 h");
+        }
+        catch (Exception exception) { Console.WriteLine($"{symbol}: données impossibles ({exception.Message})"); }
+    }
+    var agentResults = AgentLab.Run(data, LabCosts.Taker);
+    var agentLines = agentResults.Select(AgentLab.Format).ToList();
+    agentLines.Add("");
+    agentLines.Add("SYNTHÈSE PAR AGENT (6 cryptos, frais du comptant 0,60 % + 0,60 % + glissement)");
+    foreach (var group in agentResults.GroupBy(r => r.Agent))
+    {
+        var items = group.ToList();
+        double Avg(Func<AgentLabResult, double> f) => items.Select(f).Where(double.IsFinite).DefaultIfEmpty(double.NaN).Average();
+        agentLines.Add(string.Format(CultureInfo.GetCultureInfo("fr-FR"),
+            "{0,-36} avance achat moy.={1,7:+0.00%;-0.00%} (positive sur {2}/{3}) | avance vente moy.={4,7:+0.00%;-0.00%} | " +
+            "suivre achat seul: gagnant sur {5}/{3}, net moy.={6,8:P1}, trades moy.={7,5:0} | achat+vente: gagnant sur {8}/{3}, net moy.={9,8:P1}",
+            group.Key, Avg(r => r.BuyEdge), items.Count(r => r.BuyEdge > 0), items.Count, Avg(r => r.SellEdge),
+            items.Count(r => r.BuyOnly.NetReturn > 0), Avg(r => r.BuyOnly.NetReturn), Avg(r => r.BuyOnly.Trades),
+            items.Count(r => r.LongShort.NetReturn > 0), Avg(r => r.LongShort.NetReturn)));
+    }
+    await File.WriteAllLinesAsync(Path.Combine(agentsOut, "agents.txt"), agentLines);
+    agentLines.ForEach(Console.WriteLine);
+    return;
+}
+
 if (args.Length > 0 && args[0] == "--labo")
 {
     // Laboratoire : stratégies simples + moteur GoldenEye sur 2 ans de bougies horaires Yahoo Finance.
