@@ -34,6 +34,7 @@ public sealed partial class MainForm
 
     private readonly List<string> _buttonTestErrors = new();
     private readonly List<string> _buttonTestDialogs = new();
+    private int _quickTestTrades;
 
     internal void RecordButtonTestError(string text)
     {
@@ -65,6 +66,9 @@ public sealed partial class MainForm
             foreach (var (pageName, pageIndex) in pages)
             {
                 _settingsTab = 0;
+                // Mode rapide : contrôle manuel, pour vérifier qu'un ordre fictif s'ouvre vraiment.
+                if (pageIndex == QuickTradePageIndex) ApplyControlMode(ControlMode.Manual, false);
+                var positionsBefore = _portfolio.Positions.Count + _demoLeverage.Positions.Count;
                 ShowPage(pageIndex);
                 await Task.Delay(2_500);
                 var done = new HashSet<string>();
@@ -86,6 +90,7 @@ public sealed partial class MainForm
                     lock (_buttonTestErrors) errorsBefore = _buttonTestErrors.Count;
                     lock (_buttonTestDialogs) dialogsBefore = _buttonTestDialogs.Count;
                     var pageBefore = _currentPageIndex;
+                    var countBefore = _portfolio.Positions.Count + _demoLeverage.Positions.Count;
                     string? thrown = null;
                     try
                     {
@@ -97,6 +102,7 @@ public sealed partial class MainForm
                         AppLog.Write(exception, "Test des boutons : " + label);
                     }
                     await Task.Delay(1_200);
+                    if (_portfolio.Positions.Count + _demoLeverage.Positions.Count > countBefore) _quickTestTrades++;
                     string[] newErrors, newDialogs;
                     lock (_buttonTestErrors) newErrors = _buttonTestErrors.Skip(errorsBefore).ToArray();
                     lock (_buttonTestDialogs) newDialogs = _buttonTestDialogs.Skip(dialogsBefore).ToArray();
@@ -115,6 +121,13 @@ public sealed partial class MainForm
                         ShowPage(pageIndex);
                         await Task.Delay(1_500);
                     }
+                }
+                if (pageIndex == QuickTradePageIndex)
+                {
+                    var opened = _portfolio.Positions.Count + _demoLeverage.Positions.Count - positionsBefore;
+                    report.Add(opened > 0 || _quickTestTrades > 0
+                        ? $"OK - Mode rapide • ordre fictif : ACHETER / VENDRE ont bien ouvert une position fictive"
+                        : "ECHEC - Mode rapide • ordre fictif : aucun achat ni vente fictif n'a été ouvert");
                 }
             }
             // Dernier bouton : l'arrêt d'urgence, puis vérification qu'il bloque bien un achat.
