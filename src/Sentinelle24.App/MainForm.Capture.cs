@@ -67,6 +67,15 @@ public sealed partial class MainForm
             await Shot("12_mes_positions", 7);
             await Shot("15_alertes", 3);
             await Shot("16_parametres", 11);
+            await Shot("16b_parametres_analyste", 11, null, 0);
+            if (_settingsScroll is { IsDisposed: false } settingsScroll)
+            {
+                settingsScroll.AutoScrollPosition = new Point(0, 5_000);
+                await Task.Delay(1_500);
+                using var analystShot = new Bitmap(ClientSize.Width, ClientSize.Height);
+                DrawToBitmap(analystShot, new Rectangle(Point.Empty, ClientSize));
+                analystShot.Save(Path.Combine(directory, "16b_parametres_analyste.png"), System.Drawing.Imaging.ImageFormat.Png);
+            }
             ShowPage(Top15CardsPageIndex);
             await AnalyseAsync();
             await Shot("13_top15", Top15CardsPageIndex);

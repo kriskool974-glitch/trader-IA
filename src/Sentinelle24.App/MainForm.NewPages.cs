@@ -204,6 +204,7 @@ public sealed partial class MainForm
     private Control BuildTraderSettingsPage()
     {
         var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
+        _settingsScroll = scroll;
         var grid = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
