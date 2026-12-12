@@ -207,14 +207,15 @@ public sealed partial class MainForm
         var grid = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 1090,
+            Height = 1520,
             ColumnCount = 3,
-            RowCount = 2,
+            RowCount = 3,
             BackColor = Background
         };
         for (var index = 0; index < 3; index++) grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3f));
         grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 470));
         grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 600));
+        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 430));
 
         // 1. Mes ordres fictifs
         var orders = SettingsColumn();
@@ -336,6 +337,12 @@ public sealed partial class MainForm
                 "Top 15 : jusqu'à 250 cryptos analysées au démarrage puis toutes les 15 minutes (Coinbase n'a qu'une trentaine " +
                 "de paires en euros : les autres viennent des paires USDC, converties en €, en analyse seulement).\n\n" +
                 "Portefeuilles, alertes et réglages sont sauvegardés sur ce PC. Aucune clé privée ni retrait possible.")), 2, 1);
+
+        // 7. Agent analyste IA (modèle de langage : Gemini gratuit ou Claude)
+        grid.Controls.Add(CardWithTitle("AGENT ANALYSTE IA", "Un vrai modèle d'IA donne un deuxième avis argumenté", BuildAnalystSettings()), 0, 2);
+        var help = CardWithTitle("CLÉ GRATUITE", "Comment obtenir une clé Gemini sans payer", BuildAnalystHelp());
+        grid.Controls.Add(help, 1, 2);
+        grid.SetColumnSpan(help, 2);
 
         scroll.Controls.Add(grid);
         return scroll;

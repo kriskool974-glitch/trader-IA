@@ -215,8 +215,8 @@ public sealed partial class MainForm
             breadth is null ? Muted : breadth >= 0.55 ? Positive : breadth <= 0.45 ? Negative : Gold);
         if (_adviceStatus is not null)
             _adviceStatus.Text =
-                $"{rows.Count} marché(s) suivis par {AgentCouncil.AllAgents.Count} agents IA (tendance, tendance de fond, carnet, moniteur, " +
-                "consensus, oscillateurs, marché global, risque, frais) • « Acheter » / « Vendre » ouvrent le ticket avec stop loss et take profit • " +
+                $"{rows.Count} marché(s) suivis par {AgentCouncil.AllAgents.Count - (_analyst.Enabled ? 0 : 1)} agents IA (tendance, tendance de fond, cassure, carnet, moniteur, " +
+                "consensus, oscillateurs, marché global, risque, frais" + (_analyst.Enabled ? ", analyste IA" : "") + ") • « Acheter » / « Vendre » ouvrent le ticket avec stop loss et take profit • " +
                 "clic sur une carte : mode rapide • argent fictif, aucun ordre réel";
     }
 

@@ -210,7 +210,8 @@ public sealed record HierarchyVerdict(
 
 /// <summary>
 /// Pyramide d'agents IA :
-/// 1. spécialistes (tendance, carnet, moniteur, consensus, oscillateurs, marché global, tendance de fond, actualité) ;
+/// 1. spécialistes (tendance, carnet, moniteur, consensus, oscillateurs, marché global, tendance de fond, cassure, actualité,
+///    et l'analyste IA quand une clé Gemini ou Claude est enregistrée) ;
 /// 2. un chef par classe d'actifs qui pondère les spécialistes utiles à ce type de marché ;
 /// 3. un stratège qui vérifie l'accord avec le conseil, l'ouverture du marché, et tranche ;
 /// 4. au-dessus, le gardien du risque et l'agent frais peuvent freiner ou bloquer (contre-pouvoir).
@@ -229,25 +230,25 @@ public static class AgentHierarchy
         new ChiefProfile("Chef crypto", AssetClass.Crypto, "carnet d'ordres, consensus 13 sources, mouvements rapides",
             W((AgentCouncil.BookAgent, 1.4), (AgentCouncil.ConsensusAgent, 1.4), (AgentCouncil.MonitorAgent, 1.2),
               (AgentCouncil.TrendAgent, 1.0), (AgentCouncil.OscillatorAgent, 0.8), (AgentCouncil.MarketAgent, 1.0),
-              (AgentCouncil.DeepTrendAgent, 1.2), (NewsAgent.Name, 0.8))),
+              (AgentCouncil.DeepTrendAgent, 1.2), (NewsAgent.Name, 0.8), (AgentCouncil.BreakoutAgent, 1.1), (AgentCouncil.AnalystAgent, 1.3))),
         new ChiefProfile("Chef actions", AssetClass.Action, "tendance de fond, climat du marché, actualité des sociétés",
             W((AgentCouncil.DeepTrendAgent, 1.5), (AgentCouncil.TrendAgent, 1.2), (AgentCouncil.MarketAgent, 1.2),
-              (NewsAgent.Name, 1.3), (AgentCouncil.OscillatorAgent, 0.8), (AgentCouncil.MonitorAgent, 0.8))),
+              (NewsAgent.Name, 1.3), (AgentCouncil.BreakoutAgent, 0.9), (AgentCouncil.AnalystAgent, 1.3), (AgentCouncil.OscillatorAgent, 0.8), (AgentCouncil.MonitorAgent, 0.8))),
         new ChiefProfile("Chef ETF", AssetClass.Etf, "tendance de fond et climat général",
             W((AgentCouncil.DeepTrendAgent, 1.6), (AgentCouncil.MarketAgent, 1.3), (AgentCouncil.TrendAgent, 1.0),
-              (NewsAgent.Name, 0.8), (AgentCouncil.OscillatorAgent, 0.7), (AgentCouncil.MonitorAgent, 0.6))),
+              (NewsAgent.Name, 0.8), (AgentCouncil.BreakoutAgent, 0.8), (AgentCouncil.AnalystAgent, 1.3), (AgentCouncil.OscillatorAgent, 0.7), (AgentCouncil.MonitorAgent, 0.6))),
         new ChiefProfile("Chef matières premières", AssetClass.MatierePremiere, "tendance de fond, actualité (OPEP, banques centrales)",
-            W((AgentCouncil.DeepTrendAgent, 1.5), (AgentCouncil.TrendAgent, 1.2), (NewsAgent.Name, 1.2),
+            W((AgentCouncil.DeepTrendAgent, 1.5), (AgentCouncil.TrendAgent, 1.2), (NewsAgent.Name, 1.2), (AgentCouncil.BreakoutAgent, 1.0), (AgentCouncil.AnalystAgent, 1.3),
               (AgentCouncil.OscillatorAgent, 1.0), (AgentCouncil.MonitorAgent, 0.9), (AgentCouncil.MarketAgent, 0.6))),
         new ChiefProfile("Chef forex", AssetClass.Forex, "tendance, oscillateurs (retours à la moyenne), banques centrales",
             W((AgentCouncil.TrendAgent, 1.3), (AgentCouncil.OscillatorAgent, 1.3), (AgentCouncil.DeepTrendAgent, 1.2),
-              (NewsAgent.Name, 1.0), (AgentCouncil.MonitorAgent, 0.8), (AgentCouncil.MarketAgent, 0.5))),
+              (NewsAgent.Name, 1.0), (AgentCouncil.BreakoutAgent, 0.9), (AgentCouncil.AnalystAgent, 1.3), (AgentCouncil.MonitorAgent, 0.8), (AgentCouncil.MarketAgent, 0.5))),
         new ChiefProfile("Chef indices", AssetClass.Indice, "tendance de fond, climat global, actualité macro",
             W((AgentCouncil.DeepTrendAgent, 1.4), (AgentCouncil.MarketAgent, 1.4), (AgentCouncil.TrendAgent, 1.1),
-              (NewsAgent.Name, 1.1), (AgentCouncil.OscillatorAgent, 0.8), (AgentCouncil.MonitorAgent, 0.9))),
+              (NewsAgent.Name, 1.1), (AgentCouncil.BreakoutAgent, 0.9), (AgentCouncil.AnalystAgent, 1.3), (AgentCouncil.OscillatorAgent, 0.8), (AgentCouncil.MonitorAgent, 0.9))),
         new ChiefProfile("Chef mini-contrats", AssetClass.MiniContrat, "tendance courte et mouvements rapides (levier élevé)",
             W((AgentCouncil.TrendAgent, 1.4), (AgentCouncil.MonitorAgent, 1.3), (AgentCouncil.DeepTrendAgent, 1.1),
-              (AgentCouncil.OscillatorAgent, 1.0), (NewsAgent.Name, 0.9), (AgentCouncil.MarketAgent, 0.8)))
+              (AgentCouncil.OscillatorAgent, 1.0), (NewsAgent.Name, 0.9), (AgentCouncil.BreakoutAgent, 1.2), (AgentCouncil.AnalystAgent, 1.3), (AgentCouncil.MarketAgent, 0.8)))
     };
 
     public static ChiefProfile ChiefFor(AssetClass assetClass) =>

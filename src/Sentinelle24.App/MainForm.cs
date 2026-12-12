@@ -513,6 +513,7 @@ public sealed partial class MainForm : Form
         _quoteTimer.Tick += async (_, _) => await RunDailyRadarIfDueAsync();
         _quoteTimer.Tick += async (_, _) => await RunBackgroundAnalysisIfStaleAsync();
         _quoteTimer.Tick += async (_, _) => await RefreshNewsIfDueAsync();
+        _quoteTimer.Tick += async (_, _) => await PumpAnalystAsync();
         Shown += async (_, _) =>
         {
             RestoreControlMode();
@@ -590,6 +591,7 @@ public sealed partial class MainForm : Form
         {
             _quoteTimer.Dispose();
             _analysisTimer.Dispose();
+            _analyst.Dispose();
             _lifetimeCts.Cancel();
             _lifetimeCts.Dispose();
             _quoteRefreshGate.Dispose();

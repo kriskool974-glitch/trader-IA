@@ -702,7 +702,7 @@ using (var coinbaseConsensus = JsonDocument.Parse(
         new MarketQuote("SOL-EUR", 111.79, 111.81, 111.8, levNow, "Coinbase"), null,
         new[] { new MarketMoveEvent(levNow, "SOL-EUR", MarketMoveKind.RapidRise, 0.02, 111.8) }, 0.04));
     Check(
-        bullish.Stance == AgentStance.Buy && bullish.Opinions.Count == AgentCouncil.AllAgents.Count &&
+        bullish.Stance == AgentStance.Buy && bullish.Opinions.Count == AgentCouncil.AllAgents.Count - 1 &&
         bullish.Opinions.Single(opinion => opinion.Agent == AgentCouncil.TrendAgent).Stance == AgentStance.Buy &&
         bullish.Opinions.Single(opinion => opinion.Agent == AgentCouncil.BookAgent).Stance == AgentStance.Buy,
         "Agents IA : tendance, carnet et moniteur haussiers donnent un avis d'achat");
@@ -2378,6 +2378,84 @@ catch (Exception exception)
     Check(AgentCouncil.AdviceThreshold < 0.25 &&
           (v28Mild.Score > -AgentCouncil.AdviceThreshold || v28Mild.Stance == AgentStance.Sell),
         "Conseil IA : un avis net dès 15 % donne VENTE ou ACHAT au lieu d'ATTENDRE");
+}
+
+// --- v2.9 : agent analyste IA (Gemini gratuit ou Claude) et agents de calcul renforcés ---
+{
+    var at29 = new DateTimeOffset(2026, 12, 12, 15, 0, 0, TimeSpan.Zero);
+    var parsed29 = LlmAnalystPrompt.Parse("BTC-EUR",
+        "Voici mon avis : {\"avis\":\"ACHAT\",\"confiance\":72,\"resume\":\"Tendance solide.\",\"raisons\":[\"EMA 20 > 50\",\"carnet acheteur\"],\"risque\":\"actualité\"}",
+        at29, "gemini-test");
+    var parsedSell29 = LlmAnalystPrompt.Parse("BTC-EUR", "{\"avis\":\"vente\",\"confiance\":\"0.55\"}", at29, "m");
+    Check(parsed29 is { Stance: AgentStance.Buy, Reasons.Count: 2 } && Math.Abs(parsed29.Confidence - 0.72) < 1e-9 &&
+          parsedSell29 is { Stance: AgentStance.Sell } && Math.Abs(parsedSell29.Confidence - 0.55) < 1e-9 &&
+          LlmAnalystPrompt.Parse("BTC-EUR", "pas de json", at29, "m") is null &&
+          LlmAnalystPrompt.Parse("BTC-EUR", "{\"avis\":\"PEUT-ÊTRE\"}", at29, "m") is null,
+        "Analyste IA : lit la réponse JSON (avis, confiance, raisons) et rejette une réponse illisible");
+    var fresh29 = LlmAnalystPrompt.ToOpinion(parsed29, at29.AddMinutes(10), "x");
+    var stale29 = LlmAnalystPrompt.ToOpinion(parsed29, at29.AddHours(2), "x");
+    var none29 = LlmAnalystPrompt.ToOpinion(null, at29, "Pas de clé");
+    var timid29 = LlmAnalystPrompt.ToOpinion(parsed29! with { Confidence = 0.3 }, at29, "x");
+    Check(fresh29 is { Stance: AgentStance.Buy, Abstains: false } && Math.Abs(fresh29.Strength - 0.72) < 1e-9 &&
+          stale29.Abstains && none29.Abstains && timid29.Stance == AgentStance.Neutral && !timid29.Abstains,
+        "Analyste IA : avis frais = un vote, avis trop vieux ou sans clé = abstention, avis timide = attendre");
+    var limiter29 = new LlmRateLimiter(TimeSpan.FromMinutes(3), 2);
+    var first29 = limiter29.TryAcquire(at29, out _);
+    var tooSoon29 = limiter29.TryAcquire(at29.AddMinutes(1), out var soonReason29);
+    var second29 = limiter29.TryAcquire(at29.AddMinutes(4), out _);
+    var capped29 = limiter29.TryAcquire(at29.AddMinutes(10), out var capReason29);
+    var nextDay29 = limiter29.TryAcquire(at29.AddDays(1), out _);
+    limiter29.Pause(at29.AddDays(1).AddMinutes(30));
+    var paused29 = limiter29.TryAcquire(at29.AddDays(1).AddMinutes(10), out var pauseReason29);
+    Check(first29 && !tooSoon29 && soonReason29.Contains("prochain") && second29 && !capped29 && capReason29.Contains("plafond") &&
+          nextDay29 && !paused29 && pauseReason29.Contains("pause"),
+        "Analyste IA : quotas respectés (intervalle, plafond du jour, pause après un refus 429)");
+    var models29 = GeminiBackend.ParseModelList(
+        "{\"models\":[{\"name\":\"models/gemini-2.5-pro\",\"supportedGenerationMethods\":[\"generateContent\"]}," +
+        "{\"name\":\"models/gemini-2.5-flash\",\"supportedGenerationMethods\":[\"generateContent\",\"countTokens\"]}," +
+        "{\"name\":\"models/gemini-3.0-flash-preview\",\"supportedGenerationMethods\":[\"generateContent\"]}," +
+        "{\"name\":\"models/gemini-2.5-flash-image\",\"supportedGenerationMethods\":[\"generateContent\"]}," +
+        "{\"name\":\"models/gemini-2.5-flash-lite\",\"supportedGenerationMethods\":[\"generateContent\"]}," +
+        "{\"name\":\"models/text-embedding-004\",\"supportedGenerationMethods\":[\"embedContent\"]}]}");
+    Check(models29.Count == 5 && GeminiBackend.PickModel(models29) == "gemini-2.5-flash" &&
+          GeminiBackend.PickModel(models29, preferLite: true) == "gemini-2.5-flash-lite" &&
+          GeminiBackend.PickModel(new[] { "gemini-2.5-pro" }) is null,
+        "Analyste IA : choisit un modèle Gemini « flash » stable parmi ceux de la clé");
+    var answer29 = GeminiBackend.ParseAnswer(
+        "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"pensée\",\"thought\":true},{\"text\":\"{\\\"avis\\\":\\\"ATTENDRE\\\"}\"}]}}]}");
+    Check(answer29 == "{\"avis\":\"ATTENDRE\"}" && LlmKeyStore.Mask("AIzaSyABCDEFGH1234") == "AIza…1234" && LlmKeyStore.Mask(null) == "aucune",
+        "Analyste IA : lit la réponse Gemini sans les pensées ; la clé n'est affichée que masquée");
+    var brief29 = LlmAnalystPrompt.Build(new LlmMarketBrief("BTC-EUR", "Bitcoin", "crypto", 90_000, 0.021,
+        Enumerable.Range(0, 120).Select(index => 89_000 + index * 10d).ToList(),
+        Enumerable.Range(0, 80).Select(index => 80_000 + index * 120d).ToList(),
+        new[] { new AgentOpinion(AgentCouncil.TrendAgent, AgentStance.Buy, 0.6, "Moyenne courte au-dessus.") },
+        new[] { "Bitcoin progresse" }, true, 0.012));
+    Check(brief29.Contains("Bitcoin (BTC-EUR)") && brief29.Contains("Frais aller-retour estimés : 1.20 %") &&
+          brief29.Contains("Agent tendance : Achat (60 %)") && brief29.Contains("Moyenne 20 j") && brief29.Contains("Bitcoin progresse"),
+        "Analyste IA : la fiche envoyée contient prix, frais, tendance journalière, avis des agents et actualité");
+
+    var calm29 = Enumerable.Range(0, 60).Select(index => 100 + Math.Sin(index) * 2).ToList();
+    calm29.AddRange(Enumerable.Range(0, 35).Select(index => 100 + Math.Sin(index) * 0.2));
+    calm29.Add(101.5);
+    var breakout29 = AgentCouncil.Breakout(new AgentContext("SOL-EUR", calm29, null, null, null, Array.Empty<MarketMoveEvent>(), 0));
+    var inside29 = AgentCouncil.Breakout(new AgentContext("SOL-EUR", calm29.Take(95).ToList(), null, null, null, Array.Empty<MarketMoveEvent>(), 0));
+    var short29 = AgentCouncil.Breakout(new AgentContext("SOL-EUR", calm29.Take(20).ToList(), null, null, null, Array.Empty<MarketMoveEvent>(), 0));
+    Check(breakout29.Stance == AgentStance.Buy && breakout29.Reason.Contains("période calme") &&
+          inside29.Stance == AgentStance.Neutral && short29.Abstains,
+        "Agent cassure : sortie par le haut après une période calme = achat ; dans la fourchette = attendre");
+    var straight29 = Enumerable.Range(0, 40).Select(index => 100 + index * 0.3).ToList();
+    var choppy29 = Enumerable.Range(0, 40).Select(index => 100 + index * 0.05 + (index % 2 == 0 ? 1 : -1)).ToList();
+    Check(AgentCouncil.EfficiencyRatio(straight29, 30) > 0.99 && AgentCouncil.EfficiencyRatio(choppy29, 30) < 0.1,
+        "Agent tendance : distingue une vraie tendance d'un marché qui hache (efficacité de Kaufman)");
+    var withAnalyst29 = AgentCouncil.Evaluate(new AgentContext("BTC-EUR", Enumerable.Repeat(50_000d, 60).ToList(),
+        new BookSentiment(0.5, 0.5, 1, 1), null, null, Array.Empty<MarketMoveEvent>(), 0,
+        Analyst: new AgentOpinion(AgentCouncil.AnalystAgent, AgentStance.Sell, 0.8, "Baisse attendue.")));
+    var chief29 = AgentHierarchy.Decide(withAnalyst29, AssetClass.Crypto,
+        new AgentOpinion(NewsAgent.Name, AgentStance.Neutral, 0, "rien"), true);
+    Check(withAnalyst29.Opinions.Any(opinion => opinion.Agent == AgentCouncil.AnalystAgent) && withAnalyst29.Score < 0 &&
+          chief29.ChiefScore < 0 && AgentCouncil.DirectionalAgents.Contains(AgentCouncil.AnalystAgent) &&
+          AgentCouncil.DirectionalAgents.Contains(AgentCouncil.BreakoutAgent),
+        "Pyramide : l'analyste IA vote dans le conseil et chez le chef de classe quand il a un avis");
 }
 
 if (failures.Count > 0)

@@ -34,7 +34,8 @@ public sealed record AgentContext(
     PaperPosition? SpotPosition = null,
     double RoundTripCost = 0.013,
     double? MarketBreadth = null,
-    IReadOnlyList<double>? DailyCloses = null);
+    IReadOnlyList<double>? DailyCloses = null,
+    AgentOpinion? Analyst = null);
 
 public sealed record AgentVerdict(
     IReadOnlyList<AgentOpinion> Opinions,
@@ -58,6 +59,9 @@ public static class AgentCouncil
     public const string MarketAgent = "Agent marché global";
     public const string FeeAgent = "Agent frais";
     public const string DeepTrendAgent = "Agent tendance de fond";
+    public const string BreakoutAgent = "Agent cassure";
+    /// <summary>Modèle de langage (Gemini ou Claude) : vote seulement si une clé est enregistrée.</summary>
+    public const string AnalystAgent = LlmAnalystPrompt.AgentName;
 
     /// <summary>
     /// Seuil d'un avis ACHAT / VENTE affiché (conseil seulement, pas d'ordre) : 15 % suffit,
@@ -68,7 +72,7 @@ public static class AgentCouncil
 
     /// <summary>Agents qui donnent une direction (achat / vente). Risque et frais ne font que freiner.</summary>
     public static IReadOnlyList<string> DirectionalAgents { get; } =
-        new[] { TrendAgent, BookAgent, MonitorAgent, ConsensusAgent, OscillatorAgent, MarketAgent, DeepTrendAgent };
+        new[] { TrendAgent, BookAgent, MonitorAgent, ConsensusAgent, OscillatorAgent, MarketAgent, DeepTrendAgent, BreakoutAgent, AnalystAgent };
 
     public static IReadOnlyList<string> AllAgents { get; } =
         DirectionalAgents.Concat(new[] { RiskAgent, FeeAgent }).ToList();
@@ -89,9 +93,11 @@ public static class AgentCouncil
             Oscillator(context),
             Market(context),
             DeepTrend(context),
+            Breakout(context),
             Risk(context),
             Fees(context)
         };
+        if (context.Analyst is { } analyst) opinions.Insert(8, analyst);
         // Score de −1 (vente) à +1 (achat) ; la prudence du risque et des frais réduit l'enthousiasme.
         // Poids 0 = agent mis en pause par le suivi des performances : il ne vote plus.
         double Weight(string agent) =>
@@ -169,6 +175,60 @@ public static class AgentCouncil
         };
     }
 
+    /// <summary>
+    /// Cassure : le cours sort du plus haut / plus bas des 30 derniers relevés. Plus fiable après une période
+    /// calme (bandes resserrées), car l'énergie accumulée se libère dans le sens de la sortie.
+    /// </summary>
+    internal static AgentOpinion Breakout(AgentContext context)
+    {
+        var prices = context.RecentPrices.Where(price => double.IsFinite(price) && price > 0).ToList();
+        if (prices.Count < 40)
+            return new AgentOpinion(BreakoutAgent, AgentStance.Neutral, 0, "Pas encore assez de cours pour repérer une cassure.", Abstains: true);
+        var last = prices[^1];
+        var window = prices.Skip(prices.Count - 31).Take(30).ToList();
+        var high = window.Max();
+        var low = window.Min();
+        var squeeze = false;
+        if (prices.Count >= 80)
+        {
+            var calm = Deviation(prices.Skip(prices.Count - 21).Take(20).ToList());
+            var usual = Deviation(prices.Skip(prices.Count - 81).Take(60).ToList());
+            squeeze = usual > 0 && calm < 0.6 * usual;
+        }
+        var bonus = squeeze ? 0.15 : 0;
+        var after = squeeze ? " après une période calme" : "";
+        if (last > high * 1.0005)
+            return new AgentOpinion(BreakoutAgent, AgentStance.Buy, Math.Clamp((last / high - 1) / 0.01 + 0.3 + bonus, 0.3, 0.85),
+                $"Cassure par le haut{after} : {last / high - 1:P2} au-dessus du plus haut récent.");
+        if (last < low * 0.9995)
+            return new AgentOpinion(BreakoutAgent, AgentStance.Sell, Math.Clamp((1 - last / low) / 0.01 + 0.3 + bonus, 0.3, 0.85),
+                $"Cassure par le bas{after} : {1 - last / low:P2} sous le plus bas récent.");
+        var position = high > low ? (last - low) / (high - low) : 0.5;
+        return new AgentOpinion(BreakoutAgent, AgentStance.Neutral, 0,
+            squeeze ? $"Marché calme, cassure possible bientôt (cours à {position:P0} de sa fourchette)."
+                    : $"Cours dans sa fourchette récente ({position:P0} entre le plus bas et le plus haut).");
+    }
+
+    private static double Deviation(IReadOnlyList<double> values)
+    {
+        if (values.Count < 2) return 0;
+        var mean = values.Average();
+        return mean <= 0 ? 0 : Math.Sqrt(values.Sum(value => (value - mean) * (value - mean)) / (values.Count - 1)) / mean;
+    }
+
+    /// <summary>
+    /// Rendement d'efficacité de Kaufman : 1 = le cours avance en ligne droite, proche de 0 = il fait du
+    /// sur-place en zigzag. Sert à ne pas croire une tendance dans un marché qui hache.
+    /// </summary>
+    internal static double EfficiencyRatio(IReadOnlyList<double> prices, int period)
+    {
+        if (prices.Count <= period) return 1;
+        var start = prices.Count - 1 - period;
+        var path = 0d;
+        for (var index = start + 1; index < prices.Count; index++) path += Math.Abs(prices[index] - prices[index - 1]);
+        return path <= 0 ? 0 : Math.Abs(prices[^1] - prices[start]) / path;
+    }
+
     /// <summary>Vue d'ensemble : part des marchés en hausse sur 24 h (la marée qui porte tous les bateaux).</summary>
     internal static AgentOpinion Market(AgentContext context)
     {
@@ -234,7 +294,9 @@ public static class AgentCouncil
         var fast = Indicators.Ema(prices, 9)[^1];
         var slow = Indicators.Ema(prices, 26)[^1];
         var gap = slow <= 0 ? 0 : fast / slow - 1;
-        var strength = Math.Clamp(Math.Abs(gap) / 0.004, 0, 1);
+        // Tendance dans un marché qui hache = signal moins sûr : la force est réduite (jamais annulée).
+        var efficiency = EfficiencyRatio(prices, 30);
+        var strength = Math.Clamp(Math.Abs(gap) / 0.004, 0, 1) * Math.Clamp(0.4 + efficiency, 0.4, 1);
         if (gap > 0.0005)
             return new AgentOpinion(TrendAgent, AgentStance.Buy, strength, $"Moyenne courte au-dessus de la longue (+{gap:P2}) : tendance haussière.");
         if (gap < -0.0005)
