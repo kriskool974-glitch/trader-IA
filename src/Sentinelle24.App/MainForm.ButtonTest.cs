@@ -18,6 +18,20 @@ public sealed partial class MainForm
     // Boutons volontairement non cliqués : ils changeraient la fenêtre de place à l'écran.
     private static readonly string[] ButtonTestSkipped = { "Plein écran" };
 
+    // Cliqué en tout dernier : sinon il bloque les achats et ventes fictifs du reste du test.
+    private const string EmergencyStopText = "ARRÊT D";
+
+    /// <summary>
+    /// Comme un vrai clic de souris. PerformClick ne fait rien sur les boutons « sans focus »
+    /// (ACHETER / VENDRE du Mode rapide), d'où l'appel direct à OnClick.
+    /// </summary>
+    private static void ClickLikeMouse(Button button)
+    {
+        var onClick = typeof(Control).GetMethod("OnClick",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        onClick.Invoke(button, new object[] { EventArgs.Empty });
+    }
+
     private readonly List<string> _buttonTestErrors = new();
     private readonly List<string> _buttonTestDialogs = new();
 
@@ -38,6 +52,7 @@ public sealed partial class MainForm
             await RefreshTickersAsync(true);
             await RefreshAssetsAsync(true);
             await Task.Delay(TimeSpan.FromSeconds(8));
+            await AnalyseAsync(); // pour que « Acheter le mieux classé » ait de quoi travailler
 
             var pages = new (string Name, int Index)[]
             {
@@ -60,6 +75,7 @@ public sealed partial class MainForm
                         .FirstOrDefault(item => !(IsInPage(item.button) ? done : outside).Contains(item.key));
                     if (next.button is null) break;
                     (IsInPage(next.button) ? done : outside).Add(next.key);
+                    if (next.button.Text.Contains(EmergencyStopText, StringComparison.OrdinalIgnoreCase)) continue;
                     var label = $"{pageName} • « {CleanButtonText(next.button.Text)} »";
                     if (ButtonTestSkipped.Any(skip => next.button.Text.Contains(skip, StringComparison.OrdinalIgnoreCase)))
                     {
@@ -73,7 +89,7 @@ public sealed partial class MainForm
                     string? thrown = null;
                     try
                     {
-                        next.button.PerformClick();
+                        ClickLikeMouse(next.button);
                     }
                     catch (Exception exception)
                     {
@@ -100,6 +116,24 @@ public sealed partial class MainForm
                         await Task.Delay(1_500);
                     }
                 }
+            }
+            // Dernier bouton : l'arrêt d'urgence, puis vérification qu'il bloque bien un achat.
+            ShowPage(SimpleHomePageIndex);
+            await Task.Delay(1_500);
+            var emergency = VisibleButtons().FirstOrDefault(button =>
+                button.Text.Contains(EmergencyStopText, StringComparison.OrdinalIgnoreCase));
+            if (emergency is null) report.Add("ECHEC - Accueil • ARRÊT D'URGENCE : bouton introuvable");
+            else
+            {
+                int errorsBefore;
+                lock (_buttonTestErrors) errorsBefore = _buttonTestErrors.Count;
+                ClickLikeMouse(emergency);
+                await Task.Delay(1_200);
+                string[] newErrors;
+                lock (_buttonTestErrors) newErrors = _buttonTestErrors.Skip(errorsBefore).ToArray();
+                report.Add(newErrors.Length == 0
+                    ? "OK - Accueil • « ARRÊT D'URGENCE » : réagit sans erreur (cliqué en dernier)"
+                    : "ECHEC - Accueil • « ARRÊT D'URGENCE » : " + string.Join(" | ", newErrors));
             }
         }
         catch (Exception exception)
@@ -151,7 +185,9 @@ public sealed partial class MainForm
 
     private static string ButtonKey(Button button)
     {
-        var path = new StringBuilder(CleanButtonText(button.Text));
+        // Le prix dans « ACHETER 44 421,77 € » change sans cesse : il ne fait pas un nouveau bouton.
+        var text = System.Text.RegularExpressions.Regex.Replace(CleanButtonText(button.Text), @"[\d\s\u00A0\u202F.,]+€", "€");
+        var path = new StringBuilder(text);
         if (path.Length == 0) path.Append(button.Name).Append('#').Append(button.Parent?.Controls.GetChildIndex(button));
         return path.ToString();
     }
