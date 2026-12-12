@@ -140,15 +140,15 @@ public sealed class AdviceListControl : Control
             var textWidth = Math.Max(120, verdictBox.Left - 30);
             var title = row.Product.Replace("-EUR", "", StringComparison.OrdinalIgnoreCase) +
                         (row.Held ? "  •  en position" : "");
-            TextRenderer.DrawText(g, title, _nameFont, new Rectangle(20, top + 8, textWidth, 26), row.Held ? Gold : TextColor, ellipsis);
+            TextFit.DrawLine(g, title, _nameFont, new Rectangle(20, top + 8, textWidth, 26), row.Held ? Gold : TextColor, ellipsis);
             var change = row.Change24h.ToString("+0.00 %;-0.00 %;0.00 %", CultureInfo.CurrentCulture);
             var code = row.Product.Replace("-EUR", "", StringComparison.OrdinalIgnoreCase);
             var line2 = (row.Name.Equals(code, StringComparison.OrdinalIgnoreCase) ? "" : row.Name + "  •  ") +
                         $"{row.ClassLabel}  •  {MarketListControl.FormatPrice(row.Price)} €  {change} (24 h)";
-            TextRenderer.DrawText(g, line2, _smallFont, new Rectangle(21, top + 34, textWidth, 20),
+            TextFit.DrawLine(g, line2, _smallFont, new Rectangle(21, top + 34, textWidth, 20),
                 row.Change24h >= 0 ? Up : Down, ellipsis);
-            TextRenderer.DrawText(g, row.Reasons, _reasonFont, new Rectangle(21, top + 54, textWidth, 20), TextColor, ellipsis);
-            TextRenderer.DrawText(g, row.Plan, _smallFont, new Rectangle(21, top + 75, textWidth, 18), Muted, ellipsis);
+            TextFit.DrawLine(g, row.Reasons, _reasonFont, new Rectangle(21, top + 54, textWidth, 20), TextColor, ellipsis);
+            TextFit.DrawLine(g, row.Plan, _smallFont, new Rectangle(21, top + 75, textWidth, 18), Muted, ellipsis);
 
             // Avis du conseil : verdict, force, vote des agents.
             using (var fill = new SolidBrush(Color.FromArgb(30, color)))
@@ -159,9 +159,9 @@ public sealed class AdviceListControl : Control
             }
             var strength = Math.Clamp(Math.Abs(row.Score), 0, 1);
             // Quatre lignes distinctes, sans chevauchement : verdict, confiance, barre de vote, détail.
-            TextRenderer.DrawText(g, $"IA : {StanceText(row.Stance)}", _verdictFont,
+            TextFit.DrawLine(g, $"IA : {StanceText(row.Stance)}", _verdictFont,
                 new Rectangle(verdictBox.Left + 10, verdictBox.Top + 3, verdictBox.Width - 20, 24), color, ellipsis);
-            TextRenderer.DrawText(g, $"Confiance {strength:P0}", _smallFont,
+            TextFit.DrawLine(g, $"Confiance {strength:P0}", _smallFont,
                 new Rectangle(verdictBox.Left + 10, verdictBox.Top + 27, verdictBox.Width - 20, 17), TextColor, ellipsis);
             var total = Math.Max(1, row.Buyers + row.Sellers + row.Waiting);
             var bar = new Rectangle(verdictBox.Left + 10, verdictBox.Top + 46, verdictBox.Width - 20, 6);
@@ -174,7 +174,7 @@ public sealed class AdviceListControl : Control
                 g.FillRectangle(brush, x, bar.Top, Math.Min(width, bar.Right - x), bar.Height);
                 x += width;
             }
-            TextRenderer.DrawText(g, $"{row.Buyers} achat  •  {row.Waiting} attendre  •  {row.Sellers} vente", _captionFont,
+            TextFit.DrawLine(g, $"{row.Buyers} achat  •  {row.Waiting} attendre  •  {row.Sellers} vente", _captionFont,
                 new Rectangle(verdictBox.Left + 10, verdictBox.Top + 54, verdictBox.Width - 20, 16), Muted, ellipsis);
 
             DrawPriceBox(g, sell, row.Bid > 0 ? row.Bid : row.Price, row.Tradable ? "Vendre" : "Marché fermé", Down, row.Bid > 0);

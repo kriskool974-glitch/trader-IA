@@ -1,4 +1,4 @@
-using System.Drawing.Drawing2D;
+﻿using System.Drawing.Drawing2D;
 
 namespace Sentinelle24.App;
 
@@ -102,12 +102,12 @@ public sealed class CardListControl : Control
             TextRenderer.DrawText(g, card.Value, _valueFont, valueBox, card.ValueColor,
                 TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             var ellipsis = TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
-            TextRenderer.DrawText(g, card.Title, _titleFont,
+            TextFit.DrawLine(g, card.Title, _titleFont,
                 new Rectangle(textLeft, top + 8, Math.Max(20, valueBox.Left - textLeft - 8), 28), TextColor, ellipsis);
             var captionWidth = narrow || string.IsNullOrEmpty(card.Caption)
                 ? 0
                 : Math.Min(344, TextRenderer.MeasureText(g, card.Caption, _captionFont).Width + 8);
-            TextRenderer.DrawText(g, card.Subtitle, _subtitleFont,
+            TextFit.DrawLine(g, card.Subtitle, _subtitleFont,
                 new Rectangle(textLeft + 1, top + 38, Math.Max(20, rect.Right - 16 - captionWidth - textLeft), 22),
                 card.SubtitleColor, ellipsis);
             if (captionWidth > 0)

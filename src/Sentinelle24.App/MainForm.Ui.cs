@@ -1,4 +1,4 @@
-using Sentinelle24.Core;
+﻿using Sentinelle24.Core;
 
 namespace Sentinelle24.App;
 
@@ -458,6 +458,8 @@ public sealed partial class MainForm
         _pageHost.Controls.Add(page);
         _pageHost.ResumeLayout(true);
         UpdateFeaturePanels();
+        // Textes entiers : police réduite plutôt que « … ».
+        TextFit.AttachAll(this);
     }
 
     private void ApplyInterfaceMode(bool advanced)

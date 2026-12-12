@@ -1,4 +1,4 @@
-namespace Sentinelle24.App;
+﻿namespace Sentinelle24.App;
 
 internal static class Program
 {
@@ -22,6 +22,41 @@ internal static class Program
             {
                 await captureForm.RunCaptureTourAsync(args[1]);
                 captureForm.Close();
+            });
+            Application.Run();
+            return;
+        }
+        if (args.Length >= 2 && args[0].Equals("--test-boutons", StringComparison.OrdinalIgnoreCase))
+        {
+            // Test de tous les boutons sur une COPIE des données : rien n'est écrit chez l'utilisateur.
+            var copy = Path.Combine(Path.GetTempPath(), "TraderIA_test_boutons_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
+            Directory.CreateDirectory(copy);
+            try
+            {
+                foreach (var file in Directory.GetFiles(AppPaths.DataRoot, "*.json"))
+                    File.Copy(file, Path.Combine(copy, Path.GetFileName(file)), true);
+            }
+            catch
+            {
+                // Sans copie, le test part de données vides.
+            }
+            Environment.SetEnvironmentVariable("TRADERIA_DATA_DIR", copy);
+            MainForm.CaptureMode = true;
+            MainForm.ButtonTestMode = true;
+            MainForm? testForm = null;
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (_, eventArgs) =>
+            {
+                AppLog.Write(eventArgs.Exception, "Erreur d'interface non gérée");
+            };
+            AppLog.Written += text => testForm?.RecordButtonTestError(text);
+            testForm = new MainForm();
+            testForm.FormClosed += (_, _) => Application.ExitThread();
+            testForm.ShowOffscreenWithoutActivation();
+            testForm.BeginInvoke(async () =>
+            {
+                await testForm.RunButtonTestAsync(args[1]);
+                testForm.Close();
             });
             Application.Run();
             return;

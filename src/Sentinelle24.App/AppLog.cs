@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 
 namespace Sentinelle24.App;
 
@@ -12,8 +12,12 @@ internal static class AppLog
         "logs",
         "trader-ia.log");
 
+    /// <summary>Prévenu à chaque erreur notée (test des boutons).</summary>
+    public static event Action<string>? Written;
+
     public static void Write(Exception exception, string context)
     {
+        try { Written?.Invoke($"{context} : {exception.GetType().Name} : {exception.Message}"); } catch { }
         try
         {
             lock (Sync)

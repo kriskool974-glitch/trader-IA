@@ -1,0 +1,242 @@
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace Sentinelle24.App;
+
+/// <summary>
+/// Test de tous les boutons : TraderIA.exe --test-boutons "C:\dossier".
+/// L'appli s'ouvre hors écran, sur une COPIE des données (TRADERIA_DATA_DIR), en argent fictif,
+/// sans rien enregistrer, et clique chaque bouton visible de chaque page. Les fenêtres et
+/// messages ouverts sont refermés aussitôt (« Annuler » / « Non » d'abord) et aucune fenêtre du
+/// test ne peut prendre le clavier. Rapport : test-boutons.txt (lignes « OK - » et « ECHEC - »).
+/// Les ordres réels restent verrouillés : aucun bouton ne peut en passer.
+/// </summary>
+public sealed partial class MainForm
+{
+    internal static bool ButtonTestMode { get; set; }
+
+    // Boutons volontairement non cliqués : ils changeraient la fenêtre de place à l'écran.
+    private static readonly string[] ButtonTestSkipped = { "Plein écran" };
+
+    private readonly List<string> _buttonTestErrors = new();
+    private readonly List<string> _buttonTestDialogs = new();
+
+    internal void RecordButtonTestError(string text)
+    {
+        lock (_buttonTestErrors) _buttonTestErrors.Add(text);
+    }
+
+    internal async Task RunButtonTestAsync(string directory)
+    {
+        Directory.CreateDirectory(directory);
+        var report = new List<string>();
+        using var guard = new DialogGuard(this, _buttonTestDialogs);
+        try
+        {
+            await RefreshLiveQuotesAsync(true);
+            _quoteTimer.Start();
+            await RefreshTickersAsync(true);
+            await RefreshAssetsAsync(true);
+            await Task.Delay(TimeSpan.FromSeconds(8));
+
+            var pages = new (string Name, int Index)[]
+            {
+                ("Accueil", SimpleHomePageIndex), ("Marchés", MarketsPageIndex), ("Conseil IA", AdvicePageIndex),
+                ("Mes positions", 7), ("Actualité", NewsPageIndex), ("Aide", 12), ("Top 15", Top15CardsPageIndex),
+                ("Mode rapide", QuickTradePageIndex), ("Équipe IA", TeamPageIndex), ("Moniteur IA", MonitorPageIndex),
+                ("Comptes", AccountsPageIndex), ("Paramètres", 11), ("Alertes", 3)
+            };
+            var outside = new HashSet<string>(); // menu et barre du haut : une seule fois en tout
+            foreach (var (pageName, pageIndex) in pages)
+            {
+                _settingsTab = 0;
+                ShowPage(pageIndex);
+                await Task.Delay(2_500);
+                var done = new HashSet<string>();
+                for (var guardCount = 0; guardCount < 80; guardCount++)
+                {
+                    var next = VisibleButtons()
+                        .Select(button => (button, key: ButtonKey(button)))
+                        .FirstOrDefault(item => !(IsInPage(item.button) ? done : outside).Contains(item.key));
+                    if (next.button is null) break;
+                    (IsInPage(next.button) ? done : outside).Add(next.key);
+                    var label = $"{pageName} • « {CleanButtonText(next.button.Text)} »";
+                    if (ButtonTestSkipped.Any(skip => next.button.Text.Contains(skip, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        report.Add($"PASSE - {label} : non cliqué (déplacerait la fenêtre à l'écran)");
+                        continue;
+                    }
+                    int errorsBefore, dialogsBefore;
+                    lock (_buttonTestErrors) errorsBefore = _buttonTestErrors.Count;
+                    lock (_buttonTestDialogs) dialogsBefore = _buttonTestDialogs.Count;
+                    var pageBefore = _currentPageIndex;
+                    string? thrown = null;
+                    try
+                    {
+                        next.button.PerformClick();
+                    }
+                    catch (Exception exception)
+                    {
+                        thrown = exception.GetType().Name + " : " + exception.Message;
+                        AppLog.Write(exception, "Test des boutons : " + label);
+                    }
+                    await Task.Delay(1_200);
+                    string[] newErrors, newDialogs;
+                    lock (_buttonTestErrors) newErrors = _buttonTestErrors.Skip(errorsBefore).ToArray();
+                    lock (_buttonTestDialogs) newDialogs = _buttonTestDialogs.Skip(dialogsBefore).ToArray();
+                    var effect = new StringBuilder();
+                    if (_currentPageIndex != pageBefore) effect.Append($"ouvre la page {PageTitles[_currentPageIndex]}");
+                    foreach (var dialog in newDialogs) effect.Append(effect.Length > 0 ? " ; " : "").Append(dialog);
+                    if (effect.Length == 0) effect.Append("réagit sans erreur");
+                    var failed = thrown is not null || newErrors.Length > 0 ||
+                                 newDialogs.Any(dialog => dialog.Contains("erreur", StringComparison.OrdinalIgnoreCase));
+                    report.Add(failed
+                        ? $"ECHEC - {label} : {thrown ?? string.Join(" | ", newErrors.Concat(newDialogs))}"
+                        : $"OK - {label} : {effect}");
+                    if (_currentPageIndex != pageIndex)
+                    {
+                        ShowPage(pageIndex);
+                        await Task.Delay(1_500);
+                    }
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            report.Add("ECHEC - Test interrompu : " + exception.Message);
+            AppLog.Write(exception, "Test des boutons");
+        }
+        var ok = report.Count(line => line.StartsWith("OK - ", StringComparison.Ordinal));
+        var failedCount = report.Count(line => line.StartsWith("ECHEC - ", StringComparison.Ordinal));
+        report.Insert(0, $"Test des boutons Trader IA — {DateTime.Now:dd/MM/yyyy HH:mm} — {ok} OK, {failedCount} ECHEC, " +
+                         $"{report.Count(line => line.StartsWith("PASSE", StringComparison.Ordinal))} passé(s)");
+        File.WriteAllLines(Path.Combine(directory, "test-boutons.txt"), report, Encoding.UTF8);
+    }
+
+    private IEnumerable<Button> VisibleButtons()
+    {
+        static IEnumerable<Button> Walk(Control root)
+        {
+            foreach (Control child in root.Controls)
+            {
+                if (!child.Visible) continue;
+                if (child is Button button && button.Enabled) yield return button;
+                foreach (var nested in Walk(child)) yield return nested;
+            }
+        }
+        return Walk(this).ToList();
+    }
+
+    private bool IsInPage(Control control)
+    {
+        for (var parent = control.Parent; parent is not null; parent = parent.Parent)
+            if (ReferenceEquals(parent, _pageHost)) return true;
+        return false;
+    }
+
+    private static string CleanButtonText(string text) =>
+        string.Join(' ', (text ?? "").Split(new[] { '\r', '\n', ' ' }, StringSplitOptions.RemoveEmptyEntries));
+
+    private static string ButtonKey(Button button)
+    {
+        var path = new StringBuilder(CleanButtonText(button.Text));
+        if (path.Length == 0) path.Append(button.Name).Append('#').Append(button.Parent?.Controls.GetChildIndex(button));
+        return path.ToString();
+    }
+
+    /// <summary>
+    /// Pendant le test : aucune fenêtre de l'appli ne peut prendre le clavier (crochet CBT sur ce
+    /// fil), et toute fenêtre ou boîte de message ouverte est notée puis refermée sans valider.
+    /// </summary>
+    private sealed class DialogGuard : IDisposable
+    {
+        private const int WhCbt = 5, HcbtActivate = 5, WmCommand = 0x0111, WmClose = 0x0010;
+        private delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
+        private delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+
+        [DllImport("user32.dll")] private static extern IntPtr SetWindowsHookEx(int id, HookProc proc, IntPtr module, uint threadId);
+        [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr hook);
+        [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr wParam, IntPtr lParam);
+        [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll")] private static extern bool EnumThreadWindows(uint threadId, EnumProc proc, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, EnumProc proc, IntPtr lParam);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder text, int max);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int max);
+        [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, int message, IntPtr wParam, IntPtr lParam);
+
+        private readonly MainForm _owner;
+        private readonly List<string> _log;
+        private readonly HookProc _hookProc;
+        private readonly IntPtr _hook;
+        private readonly System.Windows.Forms.Timer _timer = new() { Interval = 120 };
+        private readonly HashSet<IntPtr> _seen = new();
+
+        public DialogGuard(MainForm owner, List<string> log)
+        {
+            _owner = owner;
+            _log = log;
+            _hookProc = (code, wParam, lParam) =>
+                code == HcbtActivate ? (IntPtr)1 : CallNextHookEx(_hook, code, wParam, lParam);
+            _hook = SetWindowsHookEx(WhCbt, _hookProc, IntPtr.Zero, GetCurrentThreadId());
+            _timer.Tick += (_, _) => CloseDialogs();
+            _timer.Start();
+        }
+
+        private void Add(string text)
+        {
+            lock (_log) _log.Add(text);
+        }
+
+        private void CloseDialogs()
+        {
+            foreach (var form in Application.OpenForms.Cast<Form>().ToList())
+            {
+                if (ReferenceEquals(form, _owner) || form.IsDisposed || !form.Visible) continue;
+                Add($"ouvre la fenêtre « {form.Text} » (refermée)");
+                try { form.Close(); } catch (Exception exception) { Add("erreur à la fermeture : " + exception.Message); }
+            }
+            EnumThreadWindows(GetCurrentThreadId(), (hWnd, _) =>
+            {
+                var cls = new StringBuilder(64);
+                GetClassName(hWnd, cls, 64);
+                if (cls.ToString() != "#32770" || !IsWindowVisible(hWnd)) return true;
+                if (_seen.Add(hWnd))
+                {
+                    var title = new StringBuilder(256);
+                    GetWindowText(hWnd, title, 256);
+                    var body = new StringBuilder();
+                    EnumChildWindows(hWnd, (child, _) =>
+                    {
+                        var childClass = new StringBuilder(32);
+                        GetClassName(child, childClass, 32);
+                        if (childClass.ToString() == "Static")
+                        {
+                            var text = new StringBuilder(1024);
+                            GetWindowText(child, text, 1024);
+                            if (text.Length > 0) body.Append(text).Append(' ');
+                        }
+                        return true;
+                    }, IntPtr.Zero);
+                    var message = body.ToString().Replace('\n', ' ').Replace('\r', ' ').Trim();
+                    if (message.Length > 220) message = message[..220] + "…";
+                    Add($"message « {title} » : {message} (refermé sans valider)");
+                }
+                // Annuler, puis Non, puis OK : jamais « Oui » ni « Réessayer ».
+                PostMessage(hWnd, WmCommand, (IntPtr)2, IntPtr.Zero);
+                PostMessage(hWnd, WmCommand, (IntPtr)7, IntPtr.Zero);
+                PostMessage(hWnd, WmCommand, (IntPtr)1, IntPtr.Zero);
+                PostMessage(hWnd, WmClose, IntPtr.Zero, IntPtr.Zero);
+                return true;
+            }, IntPtr.Zero);
+        }
+
+        public void Dispose()
+        {
+            _timer.Stop();
+            _timer.Dispose();
+            if (_hook != IntPtr.Zero) UnhookWindowsHookEx(_hook);
+            GC.KeepAlive(_hookProc);
+        }
+    }
+}

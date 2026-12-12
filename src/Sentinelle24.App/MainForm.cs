@@ -514,6 +514,7 @@ public sealed partial class MainForm : Form
         _quoteTimer.Tick += async (_, _) => await RunBackgroundAnalysisIfStaleAsync();
         _quoteTimer.Tick += async (_, _) => await RefreshNewsIfDueAsync();
         _quoteTimer.Tick += async (_, _) => await PumpAnalystAsync();
+        _quoteTimer.Tick += (_, _) => TextFit.AttachAll(this);
         Shown += async (_, _) =>
         {
             RestoreControlMode();

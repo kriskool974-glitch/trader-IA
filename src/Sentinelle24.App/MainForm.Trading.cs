@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Sentinelle24.Core;
 
 namespace Sentinelle24.App;
@@ -771,10 +771,11 @@ public sealed partial class MainForm
         _quickMarketSheet = new Label
         {
             Dock = DockStyle.Top,
-            Height = 150,
+            Height = 162,
             ForeColor = Foreground,
             BackColor = PanelColor,
             Font = new Font("Segoe UI", 9.5f),
+            AutoEllipsis = true,
             Text = "TENDANCE DU MOMENT\nPrix repère : en calcul…",
             Padding = new Padding(10, 8, 6, 6),
             Margin = new Padding(0, 0, 0, 8)
@@ -913,7 +914,8 @@ public sealed partial class MainForm
             BackColor = PanelColor2,
             Font = new Font("Segoe UI", 9.5f),
             Padding = new Padding(8, 4, 4, 2),
-            Text = "Calcul du plan dès le premier cours…"
+            Text = "Calcul du plan dès le premier cours…",
+            AutoEllipsis = true
         };
         bar.Controls.Add(_quickPlan, 0, 1);
         bar.SetColumnSpan(_quickPlan, 4);
@@ -923,7 +925,8 @@ public sealed partial class MainForm
             Dock = DockStyle.Fill,
             ForeColor = Muted,
             Font = new Font("Segoe UI", 10.5f),
-            TextAlign = ContentAlignment.MiddleLeft
+            TextAlign = ContentAlignment.MiddleLeft,
+            AutoEllipsis = true
         };
         bar.Controls.Add(_quickPosition, 0, 2);
         bar.SetColumnSpan(_quickPosition, 4);
@@ -1289,8 +1292,8 @@ public sealed partial class MainForm
         if (position is null)
         {
             _quickPosition.Text =
-                $"Aucune position sur {_quickProduct}. Argent fictif disponible : {FormatMoney(_portfolio.Cash)}. " +
-                "ACHETER / VENDRE ouvrent la position tout de suite (x1 = comptant ; x2 à x10 ou VENDRE = compte Démo à levier).";
+                $"Aucune position sur {_quickProduct}  •  argent fictif disponible : {FormatMoney(_portfolio.Cash)}  •  " +
+                "ACHETER ou VENDRE ouvre la position tout de suite.";
             _quickPosition.ForeColor = Muted;
             return;
         }
