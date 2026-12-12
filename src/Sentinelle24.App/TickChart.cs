@@ -1,4 +1,4 @@
-using System.Drawing.Drawing2D;
+﻿using System.Drawing.Drawing2D;
 using System.Globalization;
 using Sentinelle24.Core;
 
@@ -16,6 +16,9 @@ public sealed class TickChart : Control
     private TimeSpan _interval = TimeSpan.FromSeconds(1);
     private readonly List<Candle> _candles = new();
     private ChartPeriod _period = ChartPeriods.All[0];
+
+    /// <summary>Ex. « Marché fermé » : affiché en haut du graphique (vide = marché ouvert).</summary>
+    public string? ClosedNote { get; set; }
     private static readonly Color UpColor = Color.FromArgb(46, 196, 112);
     private static readonly Color DownColor = Color.FromArgb(236, 72, 84);
     private static readonly Color MutedColor = Color.FromArgb(150, 165, 170);
@@ -271,8 +274,16 @@ public sealed class TickChart : Control
             var left = Math.Clamp((int)x - width / 2, plot.Left, plot.Right - width);
             TextRenderer.DrawText(g, text, _font, new Point(left, plot.Bottom + 6), MutedColor);
         }
-        TextRenderer.DrawText(g, $"Bougies {_period.Label}  •  {_candles.Count} affichées", _font,
-            new Point(plot.Left + 4, plot.Top + 2), MutedColor);
+        // Dernière bougie d'un autre jour (marché fermé, week-end) : on le dit clairement, avec la date.
+        var lastLocal = _candles[^1].UtcTime.ToLocalTime();
+        var header = $"Bougies {_period.Label}  •  {_candles.Count} affichées";
+        var old = lastLocal.Date != DateTime.Now.Date;
+        if (old)
+            header += "  •  " + (string.IsNullOrWhiteSpace(ClosedNote) ? "" : ClosedNote + " : ") +
+                      "dernière bougie le " + lastLocal.ToString("dddd d MMMM 'à' HH:mm", CultureInfo.CurrentCulture);
+        else if (!string.IsNullOrWhiteSpace(ClosedNote))
+            header += "  •  " + ClosedNote;
+        TextRenderer.DrawText(g, header, _font, new Point(plot.Left + 4, plot.Top + 2), old || !string.IsNullOrWhiteSpace(ClosedNote) ? Color.FromArgb(240, 190, 70) : MutedColor);
     }
 
     private void DrawLevel(Graphics g, Rectangle plot, Func<double, float> y, double price, string label, Color color)

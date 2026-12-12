@@ -1272,7 +1272,15 @@ public sealed partial class MainForm
         if (_quickPrice is null || _quickPrice.IsDisposed || _quickQuote is null) return;
         var ticker = _tickers.FirstOrDefault(item => item.Product.Equals(_quickProduct, StringComparison.OrdinalIgnoreCase));
         var change = ticker is null ? "" : "   " + ticker.Change24hFraction.ToString("+0.00 %;-0.00 %;0.00 %", CultureInfo.CurrentCulture) + " (24 h)";
-        _quickPrice.Text = $"{FormatPrice(_quickQuote.Mid)} €{change}   •   {_quickQuote.TimestampUtc.ToLocalTime():HH:mm:ss}";
+        // Cours ancien (marché fermé, week-end) : jour et heure du dernier cours, pas une heure trompeuse.
+        var quoteTime = _quickQuote.TimestampUtc.ToLocalTime();
+        var closed = IsTraditional(_quickProduct) && !IsOpenNow(_quickProduct);
+        var when = DateTimeOffset.Now - quoteTime > TimeSpan.FromMinutes(30) || closed
+            ? (closed ? "marché fermé • " : "") + "dernier cours " +
+              (quoteTime.Date == DateTime.Now.Date ? $"à {quoteTime:HH:mm}" : quoteTime.ToString("ddd d MMM 'à' HH:mm", CultureInfo.CurrentCulture))
+            : quoteTime.ToString("HH:mm:ss", CultureInfo.CurrentCulture);
+        _quickPrice.Text = $"{FormatPrice(_quickQuote.Mid)} €{change}   •   {when}";
+        _tickChart.ClosedNote = closed ? "Marché fermé" : null;
         _quickPrice.ForeColor = ticker is null || ticker.Change24hFraction >= 0 ? Positive : Negative;
         if (_quickBuy is not null) _quickBuy.Text = $"ACHETER\n{FormatPrice(_quickQuote.Ask)} €";
         if (_quickSell is not null) _quickSell.Text = $"VENDRE\n{FormatPrice(_quickQuote.Bid)} €";
