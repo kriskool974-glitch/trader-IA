@@ -66,17 +66,25 @@ public sealed partial class MainForm
             {
                 currentCts.Token.ThrowIfCancellationRequested();
                 var batch = products.Skip(start).Take(analysisConcurrency).ToList();
+                // Après un refus 429 de Coinbase, on attend la fin de la pause commune avant le lot suivant.
+                await WaitForCoinbaseHistoryAsync(currentCts.Token);
                 _status.Text =
                     $"Analyse rapide par lots — {Math.Min(start + batch.Count, products.Count)}/{products.Count} marchés…";
                 var batchResults = await Task.WhenAll(batch.Select(async product =>
                 {
                     try
                     {
-                        var candles = await client.GetCandlesAsync(
-                            product.Id,
-                            timeframe.Seconds,
-                            (int)_candleCount.Value,
-                            currentCts.Token);
+                        IReadOnlyList<Candle> candles;
+                        try
+                        {
+                            candles = await client.GetCandlesAsync(product.Id, timeframe.Seconds, (int)_candleCount.Value, currentCts.Token);
+                        }
+                        catch (Exception exception) when (IsCoinbaseLimit(exception))
+                        {
+                            PauseCoinbaseHistory();
+                            await WaitForCoinbaseHistoryAsync(currentCts.Token);
+                            candles = await client.GetCandlesAsync(product.Id, timeframe.Seconds, (int)_candleCount.Value, currentCts.Token);
+                        }
                         if (product.QuoteCurrency == "USDC") candles = UsdcCandlesInEuros(candles, usdcToEur);
                         return (
                             Result: engine.Analyse(product.Id, candles, timeframe.Seconds),
@@ -88,7 +96,9 @@ public sealed partial class MainForm
                     }
                     catch (Exception exception)
                     {
-                        AppLog.Write(exception, $"Analyse du marché {product.Id}");
+                        // Encore refusé après la pause : marché repris à la prochaine analyse, sans alerte.
+                        if (IsCoinbaseLimit(exception)) PauseCoinbaseHistory();
+                        else AppLog.Write(exception, $"Analyse du marché {product.Id}");
                         return (
                             Result: AnalysisResult.FromError(product.Id, FriendlyError(exception)),
                             Returns: Array.Empty<double>());
