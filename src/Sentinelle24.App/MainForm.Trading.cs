@@ -1126,6 +1126,8 @@ public sealed partial class MainForm
                         (snapshot.LastTradeUtc.AddMinutes(-5 * (count - 1 - index)), price)));
                 }
                 if (_currentPageIndex == QuickTradePageIndex) _fastTimer.Start();
+                // Les vraies bougies de la période choisie (sinon on voyait les points toutes les 5 min).
+                if (!_tickChart.Period.Live) _ = LoadChartCandlesAsync(_tickChart.Period);
                 await FastTickAsync();
                 return;
             }

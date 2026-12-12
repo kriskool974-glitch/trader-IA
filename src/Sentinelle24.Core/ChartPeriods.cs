@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 
 namespace Sentinelle24.Core;
 
@@ -23,7 +23,7 @@ public static class ChartPeriods
     {
         new ChartPeriod("1 s", TimeSpan.FromSeconds(1), true, 60, 120, "1m", "1d", "HH:mm:ss"),
         new ChartPeriod("5 s", TimeSpan.FromSeconds(5), true, 60, 120, "1m", "1d", "HH:mm:ss"),
-        new ChartPeriod("1 min", TimeSpan.FromMinutes(1), false, 60, 150, "1m", "1d", "HH:mm"),
+        new ChartPeriod("1 min", TimeSpan.FromMinutes(1), false, 60, 150, "1m", "5d", "HH:mm"),
         new ChartPeriod("5 min", TimeSpan.FromMinutes(5), false, 300, 150, "5m", "5d", "HH:mm"),
         new ChartPeriod("15 min", TimeSpan.FromMinutes(15), false, 900, 150, "15m", "5d", "dd/MM HH:mm"),
         new ChartPeriod("30 min", TimeSpan.FromMinutes(30), false, 1800, 150, "30m", "1mo", "dd/MM HH:mm"),
