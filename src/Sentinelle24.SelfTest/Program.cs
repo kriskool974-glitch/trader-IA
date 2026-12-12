@@ -729,14 +729,14 @@ using (var coinbaseConsensus = JsonDocument.Parse(
         new AgentOpinion(AgentCouncil.DeepTrendAgent, deep, deep == AgentStance.Neutral ? 0 : 0.5, "fond"),
         new AgentOpinion(AgentCouncil.TrendAgent, score >= 0 ? AgentStance.Buy : AgentStance.Sell, Math.Abs(score), "court terme")
     }, AgentStance.Neutral, score, "test", blocked);
-    var deepUp = DeepVerdict(AgentStance.Buy, -0.9);
-    var deepDown = DeepVerdict(AgentStance.Sell, 0.9);
+    var t910Up = DeepVerdict(AgentStance.Buy, -0.9);
+    var t910Down = DeepVerdict(AgentStance.Sell, 0.9);
     var agentBook = new LeveragedPaperBook("Agents IA", 1_000, levSettings);
-    var intent = AgentTrader.Decide(deepUp, "SOL-EUR", agentBook, new AgentTraderSettings(), levNow, null);
-    var cooled = AgentTrader.Decide(deepUp, "SOL-EUR", agentBook, new AgentTraderSettings(), levNow, levNow.AddMinutes(-2));
+    var intent = AgentTrader.Decide(t910Up, "SOL-EUR", agentBook, new AgentTraderSettings(), levNow, null);
+    var cooled = AgentTrader.Decide(t910Up, "SOL-EUR", agentBook, new AgentTraderSettings(), levNow, levNow.AddMinutes(-2));
     agentBook.TryOpen("SOL-EUR", TradeSide.Long, 100, 2, 111.79, 111.81, 0, 0, levNow, "Agents", out _, out _);
     var keep = AgentTrader.Decide(DeepVerdict(AgentStance.Neutral, -0.9), "SOL-EUR", agentBook, new AgentTraderSettings(), levNow, null);
-    var flip = AgentTrader.Decide(deepDown, "SOL-EUR", agentBook, new AgentTraderSettings(), levNow, null);
+    var flip = AgentTrader.Decide(t910Down, "SOL-EUR", agentBook, new AgentTraderSettings(), levNow, null);
     Check(
         intent is { Side: TradeSide.Long, Close: false } && cooled is null && keep is null && flip is { Close: true },
         "Agent trader : suit la tendance de fond (même contre les autres agents), respecte la pause, ferme seulement quand elle se retourne");
@@ -744,12 +744,12 @@ using (var coinbaseConsensus = JsonDocument.Parse(
     var othersOnly = AgentTrader.Decide(bullish, "SOL-EUR", emptyBook, AgentTraderSettings.Active, levNow, null);
     var maxOthers = AgentTrader.Decide(DeepVerdict(AgentStance.Neutral, 1), "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null);
     var blockedEntry = AgentTrader.Decide(DeepVerdict(AgentStance.Buy, 0.2, blocked: true), "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null);
-    var activeShort = AgentTrader.Decide(deepDown, "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null);
+    var activeShort = AgentTrader.Decide(t910Down, "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null);
     var waiting = AgentTrader.Explain(DeepVerdict(AgentStance.Neutral, -0.31), "BTC-EUR", emptyBook, AgentTraderSettings.Prudent, levNow, null, true);
-    var activeReady = AgentTrader.Explain(deepDown, "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null, true);
+    var activeReady = AgentTrader.Explain(t910Down, "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null, true);
     var blockedView = AgentTrader.Explain(DeepVerdict(AgentStance.Buy, 0.2, blocked: true), "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null, true);
-    var observing = AgentTrader.Explain(deepDown, "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null, false);
-    var holding = AgentTrader.Explain(deepDown, "SOL-EUR", agentBook, AgentTraderSettings.Prudent, levNow, null, true);
+    var observing = AgentTrader.Explain(t910Down, "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null, false);
+    var holding = AgentTrader.Explain(t910Down, "SOL-EUR", agentBook, AgentTraderSettings.Prudent, levNow, null, true);
     Check(
         othersOnly is null && maxOthers is null && blockedEntry is null &&
         activeShort is { Side: TradeSide.Short, Close: false } &&
