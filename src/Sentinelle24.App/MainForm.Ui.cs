@@ -84,7 +84,7 @@ public sealed partial class MainForm
         _pageHost = new Panel
         {
             Dock = DockStyle.Fill,
-            AutoScroll = true,
+            AutoScroll = false,
             BackColor = Background,
             Padding = new Padding(22, 20, 22, 18)
         };
@@ -273,7 +273,7 @@ public sealed partial class MainForm
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
-            AutoScroll = true,
+            AutoScroll = false,
             Padding = new Padding(0, 10, 0, 8),
             BackColor = SidebarColor
         };
@@ -487,22 +487,21 @@ public sealed partial class MainForm
 
     private Control BuildSimpleHomePage()
     {
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
+        // Sans barre de défilement : la ligne d'état prend la place qui reste, le reste a une hauteur fixe.
         var body = new TableLayoutPanel
         {
-            Dock = DockStyle.Top,
-            Height = _guideSeen ? 1000 : 1150,
+            Dock = DockStyle.Fill,
             ColumnCount = 1,
             RowCount = 6,
             BackColor = Background,
-            Padding = new Padding(0, 0, 0, 8)
+            Padding = new Padding(0, 0, 0, 0)
         };
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, _guideSeen ? 0 : 150));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, _guideSeen ? 0 : 112));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 140));
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 120));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 190));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 230));
+        body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 100));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 196));
         if (!_guideSeen) body.Controls.Add(BuildWelcomeGuide(), 0, 0);
         body.Controls.Add(BuildWhatToDoCard(), 0, 1);
 
@@ -542,9 +541,8 @@ public sealed partial class MainForm
         body.Controls.Add(actions, 0, 4);
 
         body.Controls.Add(BuildHomeCandidateStrip(), 0, 5);
-        scroll.Controls.Add(body);
         UpdateSimpleHome();
-        return scroll;
+        return body;
     }
 
     private void UpdateSimpleHome()
@@ -570,9 +568,9 @@ public sealed partial class MainForm
         var costs = _portfolio.Costs;
         var fees = _feeAwareEnabled.Checked ? costs.MakerEntryRoundTripRate : costs.RoundTripRate;
         _simpleHomeStatus.Text =
-            pilot + "\n" + AgentHomeLine().Split('\n')[0] + "\n" + prices + "\n" +
-            "Tout se passe en argent fictif : aucun vrai euro n'est engagé.\n" +
-            $"Frais simulés : environ {fees:P1} pour un achat puis une revente.";
+            // 5 lignes : pilote, agents, marché le plus proche d'un déclenchement, analyste IA, cours et frais.
+            pilot + "\n" + string.Join("\n", AgentHomeLine().Split('\n').Select(line => line.Trim()).Take(3)) + "\n" +
+            prices.TrimEnd('.') + $" • frais simulés ≈ {fees:P1} l'aller-retour • argent fictif.";
         UpdateWhatToDo();
         _simpleHomeStatus.ForeColor = _emergencyActive ? Negative : Foreground;
     }

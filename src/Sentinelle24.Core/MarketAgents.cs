@@ -105,7 +105,8 @@ public static class AgentCouncil
                 ? weight <= 0 ? 0 : Math.Clamp(weight, 0.1, 3)
                 : 1;
         var directional = opinions.Where(opinion => DirectionalAgents.Contains(opinion.Agent) && !opinion.Abstains && Weight(opinion.Agent) > 0).ToList();
-        var totalWeight = directional.Sum(opinion => Weight(opinion.Agent));
+        // Un agent sans signal (« neutre ») compte pour moitié : il tempère sans noyer l'avis de ceux qui voient quelque chose.
+        var totalWeight = directional.Sum(opinion => Weight(opinion.Agent) * VoteShare(opinion));
         var score = directional.Sum(opinion => Weight(opinion.Agent) * (opinion.Stance switch
         {
             AgentStance.Buy => opinion.Strength,
@@ -130,6 +131,10 @@ public static class AgentCouncil
         if (fees.Stance == AgentStance.Caution) summary += " " + fees.Reason;
         return new AgentVerdict(opinions, stance, score, summary);
     }
+
+    /// <summary>Part d'un avis dans la moyenne : 1 pour un achat / une vente, 0,5 pour « rien de net ».</summary>
+    public static double VoteShare(AgentOpinion opinion) =>
+        opinion.Stance is AgentStance.Buy or AgentStance.Sell ? 1 : 0.5;
 
     /// <summary>RSI 14 : rebond depuis la survente = achat, surchauffe = vente modérée.</summary>
     internal static AgentOpinion Oscillator(AgentContext context)

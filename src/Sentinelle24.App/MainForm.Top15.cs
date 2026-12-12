@@ -28,7 +28,6 @@ public sealed partial class MainForm
         header.Controls.Add(RightButtons(CreateAsyncNavigateButton("Actualiser maintenant", AnalyseAsync)), 1, 0);
         layout.Controls.Add(header, 0, 0);
 
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
         _top15Cards = new CardListControl
         {
             Dock = DockStyle.Top,
@@ -47,7 +46,7 @@ public sealed partial class MainForm
             _quickProduct = result.Product;
             ShowPage(QuickTradePageIndex);
         };
-        scroll.Controls.Add(_top15Cards);
+        var scroll = new PagedHost(_top15Cards, CardListControl.RowHeight);
         layout.Controls.Add(scroll, 0, 1);
         RefreshTop15Cards();
         return layout;
@@ -139,7 +138,6 @@ public sealed partial class MainForm
         layout.Controls.Add(header, 0, 0);
         layout.Controls.Add(_portfolioSummary, 0, 1);
 
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
         _positionCards = new CardListControl
         {
             Dock = DockStyle.Top,
@@ -150,7 +148,7 @@ public sealed partial class MainForm
             if (card.Tag is PaperPosition position) OpenPositionDetails(position);
             else if (card.Tag is LeveragedPosition) { _accountTab = "Agents IA"; ShowPage(AccountsPageIndex); }
         };
-        scroll.Controls.Add(_positionCards);
+        var scroll = new PagedHost(_positionCards, CardListControl.RowHeight);
         layout.Controls.Add(scroll, 0, 2);
         RefreshPositionCards();
         return layout;

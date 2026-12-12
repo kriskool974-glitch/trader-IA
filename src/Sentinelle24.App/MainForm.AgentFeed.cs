@@ -40,6 +40,16 @@ public sealed partial class MainForm
         var closest = _agentStatuses.Values.Where(status => !status.InPosition).OrderBy(status => status.Gap).FirstOrDefault();
         if (closest is not null)
             line += $"\n    Le plus proche : {ShortName(closest.Product)} — {closest.Detail}";
+        else
+            line += "\n    Les agents lisent les cours des marchés ouverts : premier avis dans moins d'une minute.";
+        if (_analyst.Enabled)
+        {
+            var latest = _analyst.AllAdvice().FirstOrDefault();
+            line += latest is null
+                ? $"\n    Analyste IA ({_analyst.Model}) : {_analyst.LastStatus}"
+                : $"\n    Analyste IA : {ShortName(latest.Product)} → {(latest.Stance == AgentStance.Buy ? "ACHAT" : latest.Stance == AgentStance.Sell ? "VENTE" : "ATTENDRE")} " +
+                  $"({latest.Confidence:P0}) à {latest.At.ToLocalTime():HH:mm} • {_analyst.Limiter.UsedToday}/{_analyst.Limiter.DailyLimit} avis aujourd'hui";
+        }
         return line;
     }
 
@@ -84,7 +94,6 @@ public sealed partial class MainForm
 
     private Control BuildAgentFeedList()
     {
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
         _agentFeedCards = new CardListControl
         {
             Dock = DockStyle.Top,
@@ -96,7 +105,7 @@ public sealed partial class MainForm
             _quickProduct = status.Product;
             ShowPage(QuickTradePageIndex);
         };
-        scroll.Controls.Add(_agentFeedCards);
+        var scroll = new PagedHost(_agentFeedCards, CardListControl.RowHeight);
         RefreshAgentLiveFeed();
         return scroll;
     }

@@ -38,7 +38,7 @@ public sealed partial class MainForm
         var cards = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
-            AutoScroll = true,
+            AutoScroll = false,
             WrapContents = false,
             BackColor = Background
         };

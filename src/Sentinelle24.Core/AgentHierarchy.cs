@@ -275,7 +275,7 @@ public static class AgentHierarchy
             .Append(news)
             .Where(opinion => !opinion.Abstains && chief.Weights.TryGetValue(opinion.Agent, out var w) && w > 0 && Learned(opinion.Agent) > 0)
             .ToList();
-        var total = specialists.Sum(opinion => chief.Weights[opinion.Agent] * Learned(opinion.Agent));
+        var total = specialists.Sum(opinion => chief.Weights[opinion.Agent] * Learned(opinion.Agent) * AgentCouncil.VoteShare(opinion));
         var chiefScore = total <= 0
             ? 0
             : specialists.Sum(opinion => chief.Weights[opinion.Agent] * Learned(opinion.Agent) * (opinion.Stance switch

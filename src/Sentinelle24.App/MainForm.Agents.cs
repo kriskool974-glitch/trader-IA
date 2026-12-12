@@ -242,12 +242,29 @@ public sealed partial class MainForm
     private IEnumerable<string> LeverageFocusProducts() =>
         _demoLeverage.Positions.Select(position => position.Product)
             .Concat(_agentBook.Positions.Select(position => position.Product))
-            .Concat(_agentTradingEnabled ? AgentWatchList().Take(8) : Array.Empty<string>());
+            .Concat(_agentTradingEnabled ? AgentWatchList().Take(12) : Array.Empty<string>());
 
-    private IEnumerable<string> AgentWatchList() =>
-        _favoriteProducts
-            .Concat(_tickers.OrderByDescending(ticker => ticker.Volume24hEuros).Take(6).Select(ticker => ticker.Product))
+    /// <summary>
+    /// Marchés surveillés par les agents traders : seulement des marchés OUVERTS (sinon, la nuit, les favoris
+    /// actions / indices fermés prenaient toutes les places et les agents ne regardaient plus rien).
+    /// Favoris ouverts, puis les marchés où la pyramide voit déjà quelque chose, puis les cryptos les plus échangées.
+    /// </summary>
+    private IEnumerable<string> AgentWatchList()
+    {
+        bool Open(string product) =>
+            !product.EndsWith("-USDC", StringComparison.OrdinalIgnoreCase) &&
+            (!TraditionalMarkets.TryGet(product, out _) || _assetSnapshots.TryGetValue(product, out var snapshot) && snapshot.IsOpen);
+        var promising = _lastHierarchy
+            .Where(pair => Math.Abs(pair.Value.FinalScore) >= 0.12)
+            .OrderByDescending(pair => Math.Abs(pair.Value.FinalScore))
+            .Select(pair => pair.Key)
+            .Take(4);
+        return _favoriteProducts.OrderBy(product => TraditionalMarkets.TryGet(product, out _) ? 1 : 0)
+            .Concat(promising)
+            .Concat(_tickers.OrderByDescending(ticker => ticker.Volume24hEuros).Take(10).Select(ticker => ticker.Product))
+            .Where(Open)
             .Distinct(StringComparer.OrdinalIgnoreCase);
+    }
 
     /// <summary>Marque les comptes à levier sur les derniers cours ; stops, objectifs et liquidations.</summary>
     private void MarkLeverageBooks(IReadOnlyDictionary<string, MarketQuote> quotes)
@@ -288,7 +305,7 @@ public sealed partial class MainForm
         try
         {
             var now = DateTimeOffset.UtcNow;
-            var watched = AgentWatchList().Take(8).ToList();
+            var watched = AgentWatchList().Take(12).ToList();
             foreach (var stale in _agentStatuses.Keys.Except(watched, StringComparer.OrdinalIgnoreCase).ToList())
                 _agentStatuses.Remove(stale);
             foreach (var product in watched)
@@ -533,7 +550,6 @@ public sealed partial class MainForm
         metrics.Controls.Add(CreateMetric("acc_pnl", "GAIN / PERTE LEVIER", FormatProfitLoss(total), total < 0 ? Negative : Positive), 3, 0);
         layout.Controls.Add(metrics, 0, 1);
 
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
         var cards = new CardListControl
         {
             Dock = DockStyle.Top,
@@ -613,8 +629,7 @@ public sealed partial class MainForm
                     break;
             }
         };
-        scroll.Controls.Add(cards);
-        layout.Controls.Add(scroll, 0, 2);
+        layout.Controls.Add(new PagedHost(cards, CardListControl.RowHeight), 0, 2);
         return layout;
     }
 
