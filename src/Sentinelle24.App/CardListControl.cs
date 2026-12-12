@@ -19,6 +19,12 @@ public sealed class CardListControl : Control
         object? Tag = null);
 
     public const int RowHeight = 68;
+
+    /// <summary>Hauteur d'une carte (plus haute quand le sous-titre tient sur deux lignes).</summary>
+    public int ItemHeight { get; init; } = RowHeight;
+
+    /// <summary>Sous-titre sur deux lignes, en entier (avis des agents du Mode rapide).</summary>
+    public bool WrapSubtitle { get; init; }
     private static readonly Color Back = Color.FromArgb(3, 14, 25);
     private static readonly Color RowBack = Color.FromArgb(7, 25, 40);
     private static readonly Color RowHover = Color.FromArgb(12, 34, 52);
@@ -49,7 +55,7 @@ public sealed class CardListControl : Control
     public void SetCards(IReadOnlyList<Card> cards)
     {
         _cards = cards;
-        Height = Math.Max(RowHeight + 8, cards.Count * RowHeight + 8);
+        Height = Math.Max(ItemHeight + 8, cards.Count * ItemHeight + 8);
         Invalidate();
     }
 
@@ -73,19 +79,19 @@ public sealed class CardListControl : Control
         g.Clear(Back);
         if (_cards.Count == 0)
         {
-            var empty = new Rectangle(4, 4, ClientSize.Width - 8, RowHeight - 4);
+            var empty = new Rectangle(4, 4, ClientSize.Width - 8, ItemHeight - 4);
             using (var brush = new SolidBrush(RowBack)) g.FillRectangle(brush, empty);
             TextRenderer.DrawText(g, EmptyText, _subtitleFont, empty, MutedColor,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             return;
         }
-        var first = Math.Max(0, e.ClipRectangle.Top / RowHeight - 1);
-        var last = Math.Min(_cards.Count - 1, e.ClipRectangle.Bottom / RowHeight + 1);
+        var first = Math.Max(0, e.ClipRectangle.Top / ItemHeight - 1);
+        var last = Math.Min(_cards.Count - 1, e.ClipRectangle.Bottom / ItemHeight + 1);
         for (var index = first; index <= last; index++)
         {
             var card = _cards[index];
-            var top = index * RowHeight;
-            var rect = new Rectangle(4, top + 2, ClientSize.Width - 8, RowHeight - 4);
+            var top = index * ItemHeight;
+            var rect = new Rectangle(4, top + 2, ClientSize.Width - 8, ItemHeight - 4);
             using (var brush = new SolidBrush(index == _hover ? RowHover : RowBack))
                 g.FillRectangle(brush, rect);
             using (var accent = new SolidBrush(card.SubtitleColor))
@@ -95,7 +101,7 @@ public sealed class CardListControl : Control
             var narrow = rect.Width < 700;
             var timeWidth = narrow ? 30 : 80;
             var textLeft = narrow ? 52 : 104;
-            TextRenderer.DrawText(g, card.Time, _timeFont, new Rectangle(16, top + 2, timeWidth, RowHeight - 4), MutedColor,
+            TextRenderer.DrawText(g, card.Time, _timeFont, new Rectangle(16, top + 2, timeWidth, ItemHeight - 4), MutedColor,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             var valueWidth = Math.Min(244, TextRenderer.MeasureText(g, card.Value, _valueFont).Width + 8);
             var valueBox = new Rectangle(rect.Right - valueWidth - 12, top + 6, valueWidth, 34);
@@ -107,9 +113,14 @@ public sealed class CardListControl : Control
             var captionWidth = narrow || string.IsNullOrEmpty(card.Caption)
                 ? 0
                 : Math.Min(344, TextRenderer.MeasureText(g, card.Caption, _captionFont).Width + 8);
-            TextFit.DrawLine(g, card.Subtitle, _subtitleFont,
-                new Rectangle(textLeft + 1, top + 38, Math.Max(20, rect.Right - 16 - captionWidth - textLeft), 22),
-                card.SubtitleColor, ellipsis);
+            if (WrapSubtitle)
+                TextRenderer.DrawText(g, card.Subtitle, _subtitleFont,
+                    new Rectangle(textLeft + 1, top + 36, Math.Max(20, rect.Right - 16 - captionWidth - textLeft), ItemHeight - 42),
+                    card.SubtitleColor, TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+            else
+                TextFit.DrawLine(g, card.Subtitle, _subtitleFont,
+                    new Rectangle(textLeft + 1, top + 38, Math.Max(20, rect.Right - 16 - captionWidth - textLeft), 22),
+                    card.SubtitleColor, ellipsis);
             if (captionWidth > 0)
                 TextRenderer.DrawText(g, card.Caption, _captionFont, new Rectangle(rect.Right - captionWidth - 16, top + 42, captionWidth, 18),
                     MutedColor, TextFormatFlags.Right);
@@ -119,7 +130,7 @@ public sealed class CardListControl : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        var index = e.Y / RowHeight;
+        var index = e.Y / ItemHeight;
         if (index >= _cards.Count) index = -1;
         if (index == _hover) return;
         _hover = index;
@@ -136,7 +147,7 @@ public sealed class CardListControl : Control
     protected override void OnMouseClick(MouseEventArgs e)
     {
         base.OnMouseClick(e);
-        var index = e.Y / RowHeight;
+        var index = e.Y / ItemHeight;
         if (index >= 0 && index < _cards.Count) CardClicked?.Invoke(_cards[index]);
     }
 }

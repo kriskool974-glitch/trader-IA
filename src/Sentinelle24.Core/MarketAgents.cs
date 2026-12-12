@@ -419,7 +419,7 @@ public static class AgentCouncil
             if (Math.Abs(context.Change24h) >= 0.03)
                 return new AgentOpinion(ConsensusAgent, context.Change24h > 0 ? AgentStance.Buy : AgentStance.Sell, 0.3,
                     $"Pas encore d'analyse complète ; variation 24 h de {context.Change24h:+0.00%;-0.00%}.");
-            return new AgentOpinion(ConsensusAgent, AgentStance.Neutral, 0, "Lancez ANALYSER pour avoir l'avis des 13 sources.");
+            return new AgentOpinion(ConsensusAgent, AgentStance.Neutral, 0, "Avis des 13 sources en préparation : il arrive après l'étude des marchés (bouton « Actualiser » de l'accueil).");
         }
         var edge = analysis.ProbabilityUp - 0.5;
         var strength = Math.Clamp(Math.Abs(edge) / 0.2, 0, 1) * Math.Clamp(analysis.SourceAgreement, 0.3, 1);

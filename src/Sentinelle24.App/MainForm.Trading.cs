@@ -761,21 +761,22 @@ public sealed partial class MainForm
 
         var middle = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, BackColor = Background };
         middle.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        middle.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 420));
+        middle.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 540));
         var chartCard = CreateCard();
         if (_tickChart.Parent is not null) _tickChart.Parent.Controls.Remove(_tickChart);
         chartCard.Controls.Add(_tickChart);
         middle.Controls.Add(chartCard, 0, 0);
         var agentsHost = new Panel { Dock = DockStyle.Fill, BackColor = Background, Padding = new Padding(10, 0, 0, 0), AutoScroll = false };
-        _quickAgentCards = new CardListControl { Dock = DockStyle.Top, Cursor = Cursors.Default };
+        _quickAgentCards = new CardListControl { Dock = DockStyle.Top, Cursor = Cursors.Default, ItemHeight = 96, WrapSubtitle = true };
         _quickAgentSummary = new Label
         {
             Dock = DockStyle.Top,
-            Height = 40,
+            Height = 64,
             ForeColor = Gold,
-            Font = new Font("Segoe UI Semibold", 10.5f, FontStyle.Bold),
+            Font = new Font("Segoe UI Semibold", 12.5f, FontStyle.Bold),
             Text = "🤖 Agents IA : lecture du marché…",
-            Padding = new Padding(4, 6, 4, 4)
+            Padding = new Padding(4, 4, 4, 4),
+            AutoEllipsis = true
         };
         _quickMarketSheet = new Label
         {
@@ -789,7 +790,7 @@ public sealed partial class MainForm
             Padding = new Padding(10, 8, 6, 6),
             Margin = new Padding(0, 0, 0, 8)
         };
-        agentsHost.Controls.Add(new PagedHost(_quickAgentCards, CardListControl.RowHeight));
+        agentsHost.Controls.Add(new PagedHost(_quickAgentCards, _quickAgentCards.ItemHeight));
         agentsHost.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 8, BackColor = Background });
         agentsHost.Controls.Add(_quickMarketSheet);
         agentsHost.Controls.Add(_quickAgentSummary);
