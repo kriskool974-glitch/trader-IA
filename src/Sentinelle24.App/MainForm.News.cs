@@ -141,7 +141,7 @@ public sealed partial class MainForm
         var body = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, BackColor = Background };
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 60));
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 104));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 118));
         body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         body.Controls.Add(SectionHeader("ÉQUIPE IA — PYRAMIDE DE DÉCISION",
@@ -185,7 +185,7 @@ public sealed partial class MainForm
             var chiefBuys = mine.Count(h => h.Final.Stance == AgentStance.Buy);
             var chiefSells = mine.Count(h => h.Final.Stance == AgentStance.Sell);
             var average = mine.Count == 0 ? 0 : mine.Average(h => h.ChiefScore);
-            chiefs.Controls.Add(TeamCard($"NIVEAU 2 — {chief.Name.ToUpperInvariant()}",
+            chiefs.Controls.Add(TeamCard(chief.Name.ToUpperInvariant(),
                 $"Écoute : {chief.Focus}.\n" +
                 (mine.Count == 0
                     ? "Pas encore de marché évalué."
@@ -193,7 +193,7 @@ public sealed partial class MainForm
                 average > 0.1 ? Positive : average < -0.1 ? Negative : Foreground), position % 4, position / 4);
             position++;
         }
-        chiefs.Controls.Add(TeamCard("NIVEAU 2 — AGENT COACH",
+        chiefs.Controls.Add(TeamCard("AGENT COACH",
             _agentLearning.CoachSummary(), Gold), 3, 1);
         body.Controls.Add(chiefs, 0, 3);
 

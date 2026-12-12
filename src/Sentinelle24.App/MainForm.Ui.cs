@@ -497,8 +497,8 @@ public sealed partial class MainForm
             Padding = new Padding(0, 0, 0, 0)
         };
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, _guideSeen ? 0 : 112));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 118));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 104));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 140));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 120));
         body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 100));
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 196));

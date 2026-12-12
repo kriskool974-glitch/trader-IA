@@ -762,7 +762,7 @@ public sealed partial class MainForm
         _quickAgentSummary = new Label
         {
             Dock = DockStyle.Top,
-            Height = 70,
+            Height = 40,
             ForeColor = Gold,
             Font = new Font("Segoe UI Semibold", 10.5f, FontStyle.Bold),
             Text = "🤖 Agents IA : lecture du marché…",
@@ -771,7 +771,7 @@ public sealed partial class MainForm
         _quickMarketSheet = new Label
         {
             Dock = DockStyle.Top,
-            Height = 178,
+            Height = 150,
             ForeColor = Foreground,
             BackColor = PanelColor,
             Font = new Font("Segoe UI", 9.5f),
