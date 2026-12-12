@@ -27,3 +27,11 @@ prévision complet a déjà été testé au labo : il perd ~10 %).
   comptant), elle ne gagne pas non plus de façon fiable.
 - Limite : les agents tournent ici sur des bougies d'une heure ; dans l'appli ils voient des cours plus
   rapprochés, ce qui les fait changer d'avis encore plus souvent (donc encore plus de frais).
+
+## Décision (2.9.10, 12/12/2026)
+
+Christophe a choisi l'option 1 : l'agent trader (argent fictif) n'entre plus que dans le sens de
+l'**agent tendance de fond** (journalier, EMA 20/50). Achat si elle est haussière, vente à découvert
+si elle est baissière, rien si elle est indécise ou pas encore chargée. Il ne sort sur « changement
+d'avis » que quand elle se retourne (stop, objectif, durée minimale, pause, veto du risque et marché
+fermé restent actifs). Les autres agents restent affichés pour information et ne déclenchent plus rien.

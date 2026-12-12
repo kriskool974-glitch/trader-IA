@@ -723,29 +723,43 @@ using (var coinbaseConsensus = JsonDocument.Parse(
         riskView.Opinions.Single(opinion => opinion.Agent == AgentCouncil.RiskAgent).Stance == AgentStance.Caution &&
         riskView.Summary.Contains("liquidation proche"),
         "Agent risque : alerte quand la liquidation approche et sans stop loss");
+    // Depuis la 2.9.10 l'agent trader suit seulement l'agent tendance de fond.
+    AgentVerdict DeepVerdict(AgentStance deep, double score, bool blocked = false) => new(new[]
+    {
+        new AgentOpinion(AgentCouncil.DeepTrendAgent, deep, deep == AgentStance.Neutral ? 0 : 0.5, "fond"),
+        new AgentOpinion(AgentCouncil.TrendAgent, score >= 0 ? AgentStance.Buy : AgentStance.Sell, Math.Abs(score), "court terme")
+    }, AgentStance.Neutral, score, "test", blocked);
+    var deepUp = DeepVerdict(AgentStance.Buy, -0.9);
+    var deepDown = DeepVerdict(AgentStance.Sell, 0.9);
     var agentBook = new LeveragedPaperBook("Agents IA", 1_000, levSettings);
-    var intent = AgentTrader.Decide(bullish, "SOL-EUR", agentBook, new AgentTraderSettings(), levNow, null);
-    var cooled = AgentTrader.Decide(bullish, "SOL-EUR", agentBook, new AgentTraderSettings(), levNow, levNow.AddMinutes(-2));
+    var intent = AgentTrader.Decide(deepUp, "SOL-EUR", agentBook, new AgentTraderSettings(), levNow, null);
+    var cooled = AgentTrader.Decide(deepUp, "SOL-EUR", agentBook, new AgentTraderSettings(), levNow, levNow.AddMinutes(-2));
     agentBook.TryOpen("SOL-EUR", TradeSide.Long, 100, 2, 111.79, 111.81, 0, 0, levNow, "Agents", out _, out _);
-    var flip = AgentTrader.Decide(bearish, "SOL-EUR", agentBook, new AgentTraderSettings(), levNow, null);
+    var keep = AgentTrader.Decide(DeepVerdict(AgentStance.Neutral, -0.9), "SOL-EUR", agentBook, new AgentTraderSettings(), levNow, null);
+    var flip = AgentTrader.Decide(deepDown, "SOL-EUR", agentBook, new AgentTraderSettings(), levNow, null);
     Check(
-        intent is { Side: TradeSide.Long, Close: false } && cooled is null && flip is { Close: true },
-        "Agent trader : achète sur avis net, respecte la pause, ferme quand l'avis se retourne");
-    var weakSell = new AgentVerdict(Array.Empty<AgentOpinion>(), AgentStance.Sell, -0.31, "baisse");
+        intent is { Side: TradeSide.Long, Close: false } && cooled is null && keep is null && flip is { Close: true },
+        "Agent trader : suit la tendance de fond (même contre les autres agents), respecte la pause, ferme seulement quand elle se retourne");
     var emptyBook = new LeveragedPaperBook("Agents IA", 1_000, levSettings);
-    var prudentWait = AgentTrader.Explain(weakSell, "BTC-EUR", emptyBook, AgentTraderSettings.Prudent, levNow, null, true);
-    var activeShort = AgentTrader.Decide(weakSell, "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null);
-    var activeReady = AgentTrader.Explain(weakSell, "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null, true);
-    var observing = AgentTrader.Explain(weakSell, "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null, false);
-    var holding = AgentTrader.Explain(bearish, "SOL-EUR", agentBook, AgentTraderSettings.Prudent, levNow, null, true);
+    var othersOnly = AgentTrader.Decide(bullish, "SOL-EUR", emptyBook, AgentTraderSettings.Active, levNow, null);
+    var maxOthers = AgentTrader.Decide(DeepVerdict(AgentStance.Neutral, 1), "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null);
+    var blockedEntry = AgentTrader.Decide(DeepVerdict(AgentStance.Buy, 0.2, blocked: true), "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null);
+    var activeShort = AgentTrader.Decide(deepDown, "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null);
+    var waiting = AgentTrader.Explain(DeepVerdict(AgentStance.Neutral, -0.31), "BTC-EUR", emptyBook, AgentTraderSettings.Prudent, levNow, null, true);
+    var activeReady = AgentTrader.Explain(deepDown, "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null, true);
+    var blockedView = AgentTrader.Explain(DeepVerdict(AgentStance.Buy, 0.2, blocked: true), "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null, true);
+    var observing = AgentTrader.Explain(deepDown, "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null, false);
+    var holding = AgentTrader.Explain(deepDown, "SOL-EUR", agentBook, AgentTraderSettings.Prudent, levNow, null, true);
     Check(
-        prudentWait is { Headline: "ATTEND", Ready: false } && Math.Abs(prudentWait.Gap - 0.14) < 1e-9 &&
-        prudentWait.Detail.Contains("il manque 14 points") &&
-        activeShort is { Side: TradeSide.Short, Close: false } && activeReady.Ready &&
+        othersOnly is null && maxOthers is null && blockedEntry is null &&
+        activeShort is { Side: TradeSide.Short, Close: false } &&
+        waiting is { Headline: "ATTEND", Ready: false } && waiting.Detail.Contains("Tendance de fond indécise") &&
+        waiting.Detail.Contains("info seulement") &&
+        activeReady is { Headline: "ENTRE EN VENTE", Ready: true } && blockedView.Headline == "BLOQUÉ" &&
         observing.Headline == "OBSERVATION" && holding.InPosition &&
         AgentTraderSettings.ForProfile("Actif") == AgentTraderSettings.Active &&
         AgentTraderSettings.ForProfile(null) == AgentTraderSettings.Prudent,
-        "Fil des agents : explique l'attente (seuil, écart) ; le mode actif vend à découvert dès 25 %");
+        "Agent trader 2.9.10 : les autres agents (même à 100 %) ne déclenchent plus rien ; veto ou marché fermé bloquent ; le fil explique");
 
     // --- Agents spécialisés qui se notent et s'améliorent ---
     var oversold = Enumerable.Range(0, 40).Select(index => 120 - index * 0.5).Append(100.6).ToList();
@@ -953,7 +967,8 @@ using (var coinbaseConsensus = JsonDocument.Parse(
     var holdNow = new DateTimeOffset(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
     var holdBook = new LeveragedPaperBook("Agents IA", 1_000, new LeverageSettings(10, 0.0005, 0, 0.005, 0));
     holdBook.TryOpen("BTC-EUR", TradeSide.Long, 100, 2, 99.9, 100.1, 95, 110, holdNow, "Agents", out _, out _);
-    var against = new AgentVerdict(Array.Empty<AgentOpinion>(), AgentStance.Sell, -0.6, "baisse");
+    var against = new AgentVerdict(new[] { new AgentOpinion(AgentCouncil.DeepTrendAgent, AgentStance.Sell, 0.5, "fond") },
+        AgentStance.Sell, -0.6, "baisse");
     Check(AgentTrader.Decide(against, "BTC-EUR", holdBook, active, holdNow.AddMinutes(30), null) is null &&
           AgentTrader.Decide(against, "BTC-EUR", holdBook, active, holdNow.AddHours(3), null) is { Close: true } &&
           active.EffectiveCooldown >= TimeSpan.FromHours(1) && active.MaximumPositions <= 4,
@@ -994,12 +1009,13 @@ using (var coinbaseConsensus = JsonDocument.Parse(
     {
         Op(AgentCouncil.BookAgent, AgentStance.Buy, 1), Op(AgentCouncil.ConsensusAgent, AgentStance.Buy, 1),
         Op(AgentCouncil.TrendAgent, AgentStance.Buy, 1), Op(AgentCouncil.MonitorAgent, AgentStance.Buy, 1),
-        Op(AgentCouncil.RiskAgent, AgentStance.Caution, 1), Op(AgentCouncil.FeeAgent, AgentStance.Neutral, 0)
+        Op(AgentCouncil.RiskAgent, AgentStance.Caution, 1), Op(AgentCouncil.FeeAgent, AgentStance.Neutral, 0),
+        Op(AgentCouncil.DeepTrendAgent, AgentStance.Buy, 1)
     }, AgentStance.Buy, 1, "conseil");
     var a26Blocked = AgentHierarchy.Decide(a26MaxBull, AssetClass.Crypto, a26NoNews, true);
     var a26VetoNow = new DateTimeOffset(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
     var a26EmptyBook = new LeveragedPaperBook("Agents IA", 10_000);
-    Check(a26Blocked.RiskVeto && Math.Abs(a26Blocked.FinalScore) < 0.25 && a26Blocked.Final.Stance == AgentStance.Neutral &&
+    Check(a26Blocked.RiskVeto && a26Blocked.Final.EntryBlocked && Math.Abs(a26Blocked.FinalScore) < 0.25 && a26Blocked.Final.Stance == AgentStance.Neutral &&
           AgentTrader.Decide(a26Blocked.Final, "BTC-EUR", a26EmptyBook, AgentTraderSettings.Active, a26VetoNow, null) is null,
         "Veto du risque : aucune entrée même quand tous les agents sont à 100 % (mode actif compris)");
 
@@ -2010,13 +2026,14 @@ try
         var statuses = typeof(MainForm).GetField("_agentStatuses", BindingFlags.Instance | BindingFlags.NonPublic)
             ?.GetValue(form) as Dictionary<string, AgentWatchStatus>;
         statuses?.Clear();
-        statuses?.Add("BTC-EUR", AgentTrader.Explain(new AgentVerdict(Array.Empty<AgentOpinion>(), AgentStance.Sell, -0.31, "baisse"),
+        statuses?.Add("BTC-EUR", AgentTrader.Explain(new AgentVerdict(new[] { new AgentOpinion(AgentCouncil.DeepTrendAgent, AgentStance.Neutral, 0, "fond") },
+            AgentStance.Sell, -0.31, "baisse"),
             "BTC-EUR", new LeveragedPaperBook("Agents IA", 1_000), AgentTraderSettings.Prudent, DateTimeOffset.UtcNow, null, false));
         showPage.Invoke(form, new object[] { 16 });
         var feedCards = typeof(MainForm).GetField("_agentFeedCards", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(form) as CardListControl;
         var feedSummary = typeof(MainForm).GetField("_agentFeedSummary", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(form) as Label;
         Check(!status.Text.Contains("n’a pas pu être ouverte", StringComparison.OrdinalIgnoreCase) &&
-              feedCards is not null && feedCards.Cards.Count == 1 && feedCards.Cards[0].Subtitle.Contains("il manque 14 points") &&
+              feedCards is not null && feedCards.Cards.Count == 1 && feedCards.Cards[0].Subtitle.Contains("Tendance de fond indécise") &&
               feedSummary?.Text.Contains("Mode PRUDENT", StringComparison.Ordinal) == true,
             "Moniteur IA : fil en direct des agents avec l'écart au seuil et le mode choisi");
         statuses?.Clear();

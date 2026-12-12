@@ -556,7 +556,7 @@ public sealed partial class MainForm
             EmptyText = _accountTab == "Démo"
                 ? "Aucune position. Ouvre-en une depuis Marchés, le Mode rapide ou le ticket d'ordre."
                 : _agentTradingEnabled
-                    ? "Les agents surveillent tes favoris et les marchés les plus actifs ; ils ouvriront une position quand leur avis atteindra le seuil du mode choisi. Pourquoi ils attendent : page MONITEUR IA."
+                    ? "Les agents surveillent tes favoris et les marchés les plus actifs ; ils ouvriront une position dans le sens de la tendance de fond (journalier). Pourquoi ils attendent : page MONITEUR IA."
                     : "Les agents sont à l'arrêt. Clique sur « Laisser les agents trader » pour les voir travailler (argent fictif)."
         };
         var list = new List<CardListControl.Card>();

@@ -346,6 +346,6 @@ public static class AgentHierarchy
         if (veto) summary += " Aucune entrée : risque trop élevé (veto du gardien du risque).";
         var opinions = council.Opinions.Append(news).ToList();
         return new HierarchyVerdict(council, news, chief, chiefScore, chiefReason, final, strategist, veto, riskReason,
-            new AgentVerdict(opinions, stance, final, summary));
+            new AgentVerdict(opinions, stance, final, summary, veto || !marketOpen));
     }
 }

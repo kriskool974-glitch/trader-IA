@@ -28,8 +28,8 @@ public sealed partial class MainForm
 
     private string AgentProfileLabel() =>
         _agentProfile == AgentTraderSettings.ActiveProfile
-            ? $"ACTIF — entrée dès {_agentTraderSettings.EntryScore:P0}, achat et vente à découvert, {_agentTraderSettings.MaximumPositions} positions max"
-            : $"PRUDENT — entrée seulement à {_agentTraderSettings.EntryScore:P0} de conviction, {_agentTraderSettings.MaximumPositions} positions max";
+            ? $"ACTIF — suit la tendance de fond, achat et vente à découvert, {_agentTraderSettings.MaximumPositions} positions max"
+            : $"PRUDENT — suit la tendance de fond, stops serrés, {_agentTraderSettings.MaximumPositions} positions max";
 
     /// <summary>Une phrase pour l'accueil : état des agents et marché le plus proche d'un déclenchement.</summary>
     private string AgentHomeLine()
@@ -136,7 +136,7 @@ public sealed partial class MainForm
                     : status.Score >= 0 ? Positive : Negative;
                 var value = status.InPosition
                     ? "EN COURS"
-                    : status.Gap <= 0 ? "PRÊT" : $"−{status.Gap * 100:0} pts";
+                    : status.Ready ? "PRÊT" : status.Headline;
                 return new CardListControl.Card(
                     _agentStatusesAt.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture),
                     $"{ShortName(status.Product)}   •   {status.Headline}",

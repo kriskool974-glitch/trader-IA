@@ -37,11 +37,13 @@ public sealed record AgentContext(
     IReadOnlyList<double>? DailyCloses = null,
     AgentOpinion? Analyst = null);
 
+/// <param name="EntryBlocked">Veto du gardien du risque ou marché fermé : aucune nouvelle entrée.</param>
 public sealed record AgentVerdict(
     IReadOnlyList<AgentOpinion> Opinions,
     AgentStance Stance,
     double Score,
-    string Summary);
+    string Summary,
+    bool EntryBlocked = false);
 
 /// <summary>
 /// Conseil d'agents IA spécialisés. Chaque agent regarde une chose (tendance, carnet,
@@ -407,8 +409,9 @@ public static class AgentCouncil
 }
 
 /// <summary>
-/// Agent trader du compte « Agents IA » (argent fictif) : il ouvre une position quand le conseil
-/// d'agents est net, avec stop loss et take profit, et la ferme quand l'avis se retourne.
+/// Agent trader du compte « Agents IA » (argent fictif). Depuis la 2.9.10 il suit SEULEMENT l'agent
+/// tendance de fond (journalier) : le banc d'essai a montré que les agents rapides ne couvrent pas les frais.
+/// Les autres agents restent affichés pour information. Stop, objectif, veto du risque et pause restent actifs.
 /// </summary>
 public sealed record AgentTraderSettings(
     double MarginPerTrade = 100,
@@ -478,6 +481,16 @@ public sealed record AgentTradeIntent(string Product, TradeSide Side, string Rea
 
 public static class AgentTrader
 {
+    /// <summary>Sens donné par l'agent tendance de fond : +1 achat, −1 vente, 0 indécis ou pas de données.</summary>
+    public static int DeepTrendDirection(AgentVerdict verdict)
+    {
+        var deep = DeepTrendOpinion(verdict);
+        return deep is null ? 0 : deep.Stance switch { AgentStance.Buy => 1, AgentStance.Sell => -1, _ => 0 };
+    }
+
+    private static AgentOpinion? DeepTrendOpinion(AgentVerdict verdict) =>
+        verdict.Opinions.FirstOrDefault(opinion => opinion.Agent == AgentCouncil.DeepTrendAgent && !opinion.Abstains);
+
     public static AgentTradeIntent? Decide(
         AgentVerdict verdict,
         string product,
@@ -486,31 +499,29 @@ public static class AgentTrader
         DateTimeOffset now,
         DateTimeOffset? lastTradeOnProduct)
     {
+        var direction = DeepTrendDirection(verdict);
         var existing = book.Positions.FirstOrDefault(position =>
             position.Product.Equals(product, StringComparison.OrdinalIgnoreCase));
         if (existing is not null)
         {
             // Pas de sortie sur simple changement d'avis avant la durée minimale (stop et objectif restent actifs).
             if (now - existing.OpenedAt < settings.EffectiveMinimumHold) return null;
-            var flipped = existing.Side == TradeSide.Long
-                ? verdict.Score <= -settings.EntryScore / 2
-                : verdict.Score >= settings.EntryScore / 2;
+            // Sortie seulement quand la tendance de fond se retourne ; indécise = on garde.
+            var flipped = existing.Side == TradeSide.Long ? direction < 0 : direction > 0;
             return flipped
-                ? new AgentTradeIntent(product, existing.Side, "les agents ont changé d'avis", true, existing.Id)
+                ? new AgentTradeIntent(product, existing.Side, "la tendance de fond s'est retournée", true, existing.Id)
                 : null;
         }
+        if (verdict.EntryBlocked || direction == 0) return null;
         if (book.Positions.Count >= settings.MaximumPositions) return null;
         if (lastTradeOnProduct is { } last && now - last < settings.EffectiveCooldown) return null;
-        if (verdict.Score >= settings.EntryScore)
-            return new AgentTradeIntent(product, TradeSide.Long, verdict.Summary);
-        if (verdict.Score <= -settings.EntryScore)
-            return new AgentTradeIntent(product, TradeSide.Short, verdict.Summary);
-        return null;
+        var reason = DeepTrendOpinion(verdict)!.Reason;
+        return new AgentTradeIntent(product, direction > 0 ? TradeSide.Long : TradeSide.Short, reason);
     }
 
     /// <summary>
-    /// Explique la décision de l'agent trader sur un marché : en position, prêt, en pause,
-    /// ou en attente (avec l'écart au seuil et le prochain déclencheur).
+    /// Explique la décision de l'agent trader sur un marché : en position, prêt, en pause, bloqué,
+    /// ou en attente d'une tendance de fond nette. L'avis des autres agents est rappelé pour information.
     /// </summary>
     public static AgentWatchStatus Explain(
         AgentVerdict verdict,
@@ -522,28 +533,32 @@ public static class AgentTrader
         bool tradingEnabled)
     {
         var culture = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
-        string Pct(double value) => Math.Abs(value).ToString("P0", culture);
         var score = verdict.Score;
-        var direction = score >= 0 ? "l'achat" : "la vente";
-        var threshold = settings.EntryScore;
+        var others = $"Autres agents (info seulement) : {(score >= 0 ? "achat" : "vente")} {Math.Abs(score).ToString("P0", culture)}.";
+        var direction = DeepTrendDirection(verdict);
+        var deep = DeepTrendOpinion(verdict);
+        var trend = direction switch
+        {
+            1 => "Tendance de fond HAUSSIÈRE",
+            -1 => "Tendance de fond BAISSIÈRE",
+            _ => deep is null ? "Tendance de fond pas encore chargée" : "Tendance de fond indécise"
+        };
+        const string nextTrigger = "entrée quand la tendance de fond est nette (journalier)";
         var existing = book.Positions.FirstOrDefault(position =>
             position.Product.Equals(product, StringComparison.OrdinalIgnoreCase));
         if (existing is not null)
         {
-            var exit = threshold / 2;
             var side = existing.Side == TradeSide.Long ? "ACHAT" : "VENTE";
-            var trigger = $"sortie à {Pct(exit)} contraire, stop ou objectif";
             return new AgentWatchStatus(product, score, $"EN POSITION {side}",
-                $"Avis actuel {Pct(score)} vers {direction}.", trigger, true, false, 0);
+                $"{trend}. {others}", "sortie si la tendance de fond se retourne, stop ou objectif", true, false, 0);
         }
-        var gap = Math.Max(0, threshold - Math.Abs(score));
-        var nextTrigger = $"achat ou vente à découvert à {Pct(threshold)}";
+        var gap = direction == 0 ? 1 : 0;
         if (!tradingEnabled)
             return new AgentWatchStatus(product, score, "OBSERVATION",
-                gap > 0
-                    ? $"Avis {Pct(score)} vers {direction}, seuil {Pct(threshold)} : il manque {gap * 100:0} points (agents à l'arrêt)."
-                    : $"Avis {Pct(score)} vers {direction} : seuil {Pct(threshold)} atteint, mais agents à l'arrêt.",
-                nextTrigger, false, gap == 0, gap);
+                $"{trend} (agents à l'arrêt). {others}", nextTrigger, false, gap == 0, gap);
+        if (verdict.EntryBlocked)
+            return new AgentWatchStatus(product, score, "BLOQUÉ",
+                $"{trend}, mais aucune entrée : risque trop élevé ou marché fermé. {others}", nextTrigger, false, false, 1);
         if (book.Positions.Count >= settings.MaximumPositions)
             return new AgentWatchStatus(product, score, "COMPLET",
                 $"{book.Positions.Count} positions ouvertes sur {settings.MaximumPositions} : les agents attendent qu'une se ferme.",
@@ -555,11 +570,10 @@ public static class AgentTrader
                 $"Trade récent sur ce marché : pause encore {Math.Max(1, (int)Math.Ceiling(remaining.TotalMinutes))} min.",
                 nextTrigger, false, false, gap);
         }
-        if (gap == 0)
-            return new AgentWatchStatus(product, score, score >= 0 ? "ENTRE À L'ACHAT" : "ENTRE EN VENTE",
-                $"Avis {Pct(score)} vers {direction} : seuil {Pct(threshold)} atteint.", nextTrigger, false, true, 0);
+        if (direction != 0)
+            return new AgentWatchStatus(product, score, direction > 0 ? "ENTRE À L'ACHAT" : "ENTRE EN VENTE",
+                $"{trend} : l'agent trader suit son sens. {others}", nextTrigger, false, true, 0);
         return new AgentWatchStatus(product, score, "ATTEND",
-            $"Avis {Pct(score)} vers {direction}, seuil {Pct(threshold)} : il manque {gap * 100:0} points.",
-            nextTrigger, false, false, gap);
+            $"{trend} : pas d'entrée. {others}", nextTrigger, false, false, gap);
     }
 }
