@@ -2095,8 +2095,8 @@ try
                 !button.Text.Equals("ÉVALUATION IA", StringComparison.OrdinalIgnoreCase)),
             "Menu avancé : dix onglets historiques + marchés, mode rapide, conseil IA, moniteur IA et comptes");
         Check(
-            pageHostField?.GetValue(form) is Panel pageHost && pageHost.AutoScroll,
-            "Les pages deviennent défilables sur les écrans plus petits");
+            pageHostField?.GetValue(form) is Panel pageHost && !pageHost.AutoScroll,
+            "Aucune barre de défilement : chaque page tient dans la fenêtre (listes en pages)");
         var universeField = typeof(MainForm).GetField(
             "_universeGrid",
             BindingFlags.Instance | BindingFlags.NonPublic);
