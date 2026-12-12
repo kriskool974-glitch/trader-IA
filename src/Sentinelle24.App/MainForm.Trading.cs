@@ -742,7 +742,7 @@ public sealed partial class MainForm
         header.Controls.Add(_quickPrice, 1, 0);
         layout.Controls.Add(header, 0, 0);
 
-        // Périodes du graphique : 1 s et 5 s en direct, puis bougies de 1 minute à 1 an.
+        // Boutons du graphique = durée affichée : 1 min (dernière minute, en direct) … 1 an (dernière année).
         var intervals = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = Background, Padding = new Padding(0, 2, 0, 0) };
         _intervalButtons.Clear();
         foreach (var period in ChartPeriods.All)
@@ -1127,7 +1127,7 @@ public sealed partial class MainForm
                 }
                 if (_currentPageIndex == QuickTradePageIndex) _fastTimer.Start();
                 // Les vraies bougies de la période choisie (sinon on voyait les points toutes les 5 min).
-                if (!_tickChart.Period.Live) _ = LoadChartCandlesAsync(_tickChart.Period);
+                _ = LoadChartCandlesAsync(_tickChart.Period);
                 await FastTickAsync();
                 return;
             }
@@ -1158,7 +1158,7 @@ public sealed partial class MainForm
             other.BackColor = active ? Accent : PanelColor2;
             other.ForeColor = active ? Background : Foreground;
         }
-        if (!period.Live) await LoadChartCandlesAsync(period);
+        if (!period.Live || IsTraditional(_quickProduct)) await LoadChartCandlesAsync(period);
     }
 
     /// <summary>

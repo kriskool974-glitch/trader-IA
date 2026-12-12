@@ -67,7 +67,7 @@ public sealed partial class MainForm
         "Mode d’emploi rapide et rappels de sécurité",
         "L’essentiel en un coup d’œil : votre argent fictif, le pilote automatique et la meilleure opportunité",
         "Favoris, 24/7, crypto, actions, ETF, matières premières, forex, indices et mini-contrats, en euros",
-        "Graphique en direct 1 s à 5 min, achat et vente immédiats avec take profit et stop loss",
+        "Graphique de la dernière minute à la dernière année, achat et vente immédiats avec take profit et stop loss",
         "Chutes et hausses rapides détectées, rebonds, et vos ordres limités en attente",
         "Compte réel (verrouillé), compte démo et compte des agents IA : levier, positions, copie des agents",
         "L'avis des agents IA (spécialistes, chef de classe, stratège) sur chaque marché, et l'achat ou la vente en un clic",

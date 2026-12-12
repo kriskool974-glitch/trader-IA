@@ -2,7 +2,11 @@
 
 namespace Sentinelle24.Core;
 
-/// <summary>Une période du graphique : 1 s et 5 s en direct, puis des bougies de 1 min à 1 an.</summary>
+/// <summary>
+/// Une période du graphique = la DURÉE affichée (fenêtre) : « 1 h » montre la dernière heure,
+/// jusqu'au dernier cours (maintenant, ou la clôture si le marché est fermé). Bucket = taille
+/// d'une bougie (ou d'un point en direct pour 1 min et 5 min).
+/// </summary>
 public sealed record ChartPeriod(
     string Label,
     TimeSpan Bucket,
@@ -11,29 +15,48 @@ public sealed record ChartPeriod(
     int CoinbaseCount,
     string YahooInterval,
     string YahooRange,
-    string DateFormat)
+    string DateFormat,
+    TimeSpan Window = default)
 {
+    /// <summary>Durée affichée ; par défaut 150 bougies.</summary>
+    public TimeSpan Span => Window > TimeSpan.Zero ? Window : TimeSpan.FromTicks(Bucket.Ticks * 150);
+
+    /// <summary>Taille d'une bougie en mots simples (« 1 min », « 4 h », « 1 jour »).</summary>
+    public string BucketText => Bucket.TotalSeconds < 60 ? $"{Bucket.TotalSeconds:0} s"
+        : Bucket.TotalMinutes < 60 ? $"{Bucket.TotalMinutes:0} min"
+        : Bucket.TotalHours < 24 ? $"{Bucket.TotalHours:0} h"
+        : Bucket.TotalDays < 2 ? "1 jour" : $"{Bucket.TotalDays:0} jours";
+
     /// <summary>Bougies annuelles ou mensuelles : regroupées par calendrier et non par durée fixe.</summary>
     public bool Calendar => Bucket >= TimeSpan.FromDays(28);
 }
 
 public static class ChartPeriods
 {
+    // Le bouton dit la durée montrée : 1 min = la dernière minute, 1 h = la dernière heure, 1 an = la dernière année.
     public static IReadOnlyList<ChartPeriod> All { get; } = new[]
     {
-        new ChartPeriod("1 s", TimeSpan.FromSeconds(1), true, 60, 120, "1m", "1d", "HH:mm:ss"),
-        new ChartPeriod("5 s", TimeSpan.FromSeconds(5), true, 60, 120, "1m", "1d", "HH:mm:ss"),
-        new ChartPeriod("1 min", TimeSpan.FromMinutes(1), false, 60, 150, "1m", "5d", "HH:mm"),
-        new ChartPeriod("5 min", TimeSpan.FromMinutes(5), false, 300, 150, "5m", "5d", "HH:mm"),
-        new ChartPeriod("15 min", TimeSpan.FromMinutes(15), false, 900, 150, "15m", "5d", "dd/MM HH:mm"),
-        new ChartPeriod("30 min", TimeSpan.FromMinutes(30), false, 1800, 150, "30m", "1mo", "dd/MM HH:mm"),
-        new ChartPeriod("1 h", TimeSpan.FromHours(1), false, 3600, 150, "60m", "1mo", "dd/MM HH:mm"),
-        new ChartPeriod("4 h", TimeSpan.FromHours(4), false, 3600, 600, "60m", "6mo", "dd/MM HH:mm"),
-        new ChartPeriod("1 jour", TimeSpan.FromDays(1), false, 86400, 150, "1d", "1y", "dd/MM/yy"),
-        new ChartPeriod("1 semaine", TimeSpan.FromDays(7), false, 86400, 600, "1wk", "5y", "dd/MM/yy"),
-        new ChartPeriod("1 mois", TimeSpan.FromDays(30), false, 86400, 600, "1mo", "max", "MM/yyyy"),
-        new ChartPeriod("1 an", TimeSpan.FromDays(365), false, 86400, 600, "1mo", "max", "yyyy")
+        new ChartPeriod("1 min", TimeSpan.FromSeconds(1), true, 60, 120, "1m", "5d", "HH:mm:ss", TimeSpan.FromMinutes(1)),
+        new ChartPeriod("5 min", TimeSpan.FromSeconds(5), true, 60, 120, "1m", "5d", "HH:mm:ss", TimeSpan.FromMinutes(5)),
+        new ChartPeriod("15 min", TimeSpan.FromMinutes(1), false, 60, 40, "1m", "5d", "HH:mm", TimeSpan.FromMinutes(15)),
+        new ChartPeriod("30 min", TimeSpan.FromMinutes(1), false, 60, 70, "1m", "5d", "HH:mm", TimeSpan.FromMinutes(30)),
+        new ChartPeriod("1 h", TimeSpan.FromMinutes(1), false, 60, 100, "1m", "5d", "HH:mm", TimeSpan.FromHours(1)),
+        new ChartPeriod("4 h", TimeSpan.FromMinutes(5), false, 300, 80, "5m", "5d", "HH:mm", TimeSpan.FromHours(4)),
+        new ChartPeriod("1 jour", TimeSpan.FromMinutes(15), false, 900, 140, "15m", "5d", "HH:mm", TimeSpan.FromDays(1)),
+        new ChartPeriod("1 semaine", TimeSpan.FromHours(1), false, 3600, 220, "60m", "1mo", "ddd HH:mm", TimeSpan.FromDays(7)),
+        new ChartPeriod("1 mois", TimeSpan.FromHours(4), false, 3600, 800, "60m", "3mo", "dd/MM", TimeSpan.FromDays(31)),
+        new ChartPeriod("1 an", TimeSpan.FromDays(1), false, 86400, 400, "1d", "2y", "MM/yyyy", TimeSpan.FromDays(366))
     };
+
+    /// <summary>Garde seulement la fenêtre de la période, qui se termine à la dernière bougie.</summary>
+    public static IReadOnlyList<Candle> InWindow(IEnumerable<Candle> candles, ChartPeriod period)
+    {
+        var ordered = candles.Where(candle => candle.Close > 0).OrderBy(candle => candle.UnixTime).ToList();
+        if (ordered.Count == 0) return ordered;
+        var end = ordered[^1].UnixTime + (long)period.Bucket.TotalSeconds;
+        var start = end - (long)period.Span.TotalSeconds;
+        return ordered.Where(candle => candle.UnixTime >= start).ToList();
+    }
 
     public static ChartPeriod Find(string label) =>
         All.FirstOrDefault(period => period.Label == label) ?? All[0];
@@ -83,7 +106,13 @@ public static class ChartPeriods
 
     /// <summary>Faut-il regrouper les bougies Yahoo (4 h depuis 1 h, année depuis mois) ?</summary>
     public static bool NeedsYahooAggregation(ChartPeriod period) =>
-        period.Label is "4 h" or "1 an";
+        !period.Live && period.Bucket.TotalSeconds > YahooIntervalSeconds(period.YahooInterval);
+
+    private static double YahooIntervalSeconds(string interval) => interval switch
+    {
+        "1m" => 60, "2m" => 120, "5m" => 300, "15m" => 900, "30m" => 1800, "60m" or "1h" => 3600,
+        "1d" => 86400, "1wk" => 604800, _ => 2_678_400
+    };
 
     /// <summary>Bougies d'une réponse Yahoo « chart » (devise de cotation d'origine).</summary>
     public static (string Currency, IReadOnlyList<Candle> Candles) ParseYahooCandles(JsonElement root)

@@ -1,4 +1,4 @@
-using Sentinelle24.Core;
+﻿using Sentinelle24.Core;
 using Sentinelle24.App;
 using System.Net;
 using System.Net.Http;
@@ -2436,22 +2436,29 @@ catch (Exception exception)
 {
     var v28Hours = Enumerable.Range(0, 48).Select(index =>
         new Candle(1_765_411_200 + index * 3600L, 99 - index * 0.1, 101 + index, 100 + index, 100.5 + index, 2)).ToList();
-    var v28FourHours = ChartPeriods.Aggregate(v28Hours, ChartPeriods.Find("4 h"));
+    var v28FourHours = ChartPeriods.Aggregate(v28Hours, ChartPeriods.Find("1 mois")); // bougies de 4 h
     Check(v28FourHours.Count == 12 && v28FourHours[0].Open == 100 && v28FourHours[0].Close == 103.5 &&
           v28FourHours[0].High == 104 && Math.Abs(v28FourHours[0].Volume - 8) < 1e-9,
         "Graphique 4 h : quatre bougies d'une heure deviennent une bougie (ouverture, clôture, plus haut, volume)");
     var v28Days = Enumerable.Range(0, 800).Select(index =>
         new Candle(new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero).AddDays(index).ToUnixTimeSeconds(), 90, 110, 100, 100 + index, 1)).ToList();
-    var v28Weeks = ChartPeriods.Aggregate(v28Days, ChartPeriods.Find("1 semaine"));
-    var v28Months = ChartPeriods.Aggregate(v28Days, ChartPeriods.Find("1 mois"));
-    var v28Years = ChartPeriods.Aggregate(v28Days, ChartPeriods.Find("1 an"));
+    var v28Weeks = ChartPeriods.Aggregate(v28Days, new ChartPeriod("s", TimeSpan.FromDays(7), false, 86400, 600, "1wk", "5y", "dd/MM/yy"));
+    var v28Months = ChartPeriods.Aggregate(v28Days, new ChartPeriod("m", TimeSpan.FromDays(30), false, 86400, 600, "1mo", "max", "MM/yyyy"));
+    var v28Years = ChartPeriods.Aggregate(v28Days, new ChartPeriod("a", TimeSpan.FromDays(365), false, 86400, 600, "1mo", "max", "yyyy"));
     Check(v28Weeks.All(candle => candle.UtcTime.DayOfWeek == DayOfWeek.Monday) && v28Months.Count == 27 &&
           v28Years.Count == 3 && v28Years[0].Close == 100 + 365,
         "Graphique semaine / mois / année : bougies calées sur le lundi, le mois et l'année");
     Check(ChartPeriods.All.Select(period => period.Label).SequenceEqual(new[]
-          { "1 s", "5 s", "1 min", "5 min", "15 min", "30 min", "1 h", "4 h", "1 jour", "1 semaine", "1 mois", "1 an" }) &&
-          ChartPeriods.All.Where(period => !period.Live).All(period => period.CoinbaseGranularity is 60 or 300 or 900 or 1800 or 3600 or 86400),
-        "Périodes du graphique : de 1 minute à 1 an, granularités Coinbase valides");
+          { "1 min", "5 min", "15 min", "30 min", "1 h", "4 h", "1 jour", "1 semaine", "1 mois", "1 an" }) &&
+          ChartPeriods.All.Where(period => !period.Live).All(period => period.CoinbaseGranularity is 60 or 300 or 900 or 1800 or 3600 or 86400) &&
+          ChartPeriods.All.All(period => period.Span.TotalSeconds / period.Bucket.TotalSeconds is >= 12 and <= 400) &&
+          ChartPeriods.All.Where(period => !period.Live).All(period =>
+              period.CoinbaseCount * period.CoinbaseGranularity >= period.Span.TotalSeconds),
+        "Périodes du graphique : le bouton est la durée affichée (1 min = dernière minute … 1 an = dernière année), granularités valides");
+    var v29Minutes = Enumerable.Range(0, 200).Select(index => new Candle(1_765_411_200 + index * 60L, 1, 2, 1, 1.5, 1)).ToList();
+    var v29Hour = ChartPeriods.InWindow(v29Minutes, ChartPeriods.Find("1 h"));
+    Check(v29Hour.Count == 60 && v29Hour[^1].UnixTime == v29Minutes[^1].UnixTime,
+        "Fenêtre « 1 h » : exactement la dernière heure, jusqu'au dernier cours");
     using var v28Yahoo = JsonDocument.Parse("{\"chart\":{\"result\":[{\"meta\":{\"currency\":\"USD\"},\"timestamp\":[1,2,3]," +
         "\"indicators\":{\"quote\":[{\"open\":[10,11,null],\"high\":[12,13,null],\"low\":[9,10,null],\"close\":[11,12,null],\"volume\":[5,6,null]}]}}]}}");
     var (v28Currency, v28Candles) = ChartPeriods.ParseYahooCandles(v28Yahoo.RootElement);

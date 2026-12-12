@@ -54,7 +54,7 @@ public sealed class TickChart : Control
         {
             _period = value;
             _interval = value.Bucket;
-            if (value.Live) _candles.Clear();
+            _candles.Clear();
             Invalidate();
         }
     }
@@ -66,7 +66,11 @@ public sealed class TickChart : Control
     public void SetCandles(IEnumerable<Candle> candles)
     {
         _candles.Clear();
-        _candles.AddRange(candles.Where(candle => candle.Close > 0).OrderBy(candle => candle.UnixTime).TakeLast(150));
+        // En direct (1 min, 5 min) avec des bougies de 1 min (marché fermé) : les dernières minutes seulement.
+        _candles.AddRange(_period.Live
+            ? candles.Where(candle => candle.Close > 0).OrderBy(candle => candle.UnixTime)
+                .TakeLast(Math.Max(2, (int)Math.Round(_period.Span.TotalMinutes)))
+            : ChartPeriods.InWindow(candles, _period));
         Loading = false;
         Invalidate();
     }
@@ -104,7 +108,9 @@ public sealed class TickChart : Control
         if (!_period.Calendar && _period.Bucket < TimeSpan.FromDays(7) && unix >= last.UnixTime + bucketSeconds)
         {
             _candles.Add(new Candle(unix - unix % bucketSeconds, price, price, price, price, 0));
-            if (_candles.Count > 150) _candles.RemoveAt(0);
+            var kept = ChartPeriods.InWindow(_candles, _period);
+            _candles.Clear();
+            _candles.AddRange(kept);
             return;
         }
         _candles[^1] = last with { Close = price, High = Math.Max(last.High, price), Low = Math.Min(last.Low, price) };
@@ -126,7 +132,10 @@ public sealed class TickChart : Control
             if (buckets.Count > 0 && buckets[^1].At == bucket) buckets[^1] = (bucket, tick.Price);
             else buckets.Add((bucket, tick.Price));
         }
-        return buckets.Count > 120 ? buckets.GetRange(buckets.Count - 120, 120) : buckets;
+        // Seulement la fenêtre choisie (1 min = la dernière minute), jusqu'au dernier cours.
+        if (buckets.Count == 0) return buckets;
+        var start = buckets[^1].At - _period.Span;
+        return buckets.Where(point => point.At > start).ToList();
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -135,7 +144,8 @@ public sealed class TickChart : Control
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(BackColor);
         var plot = new Rectangle(10, 12, Math.Max(10, Width - 100), Math.Max(10, Height - 40));
-        if (!_period.Live)
+        // En direct sans cours récents (marché fermé) : on montre les dernières bougies de 1 min.
+        if (!_period.Live || Buckets().Count < 2 && _candles.Count >= 2)
         {
             PaintCandles(g, plot);
             return;
@@ -207,7 +217,7 @@ public sealed class TickChart : Control
     {
         if (_candles.Count < 2)
         {
-            TextRenderer.DrawText(g, Loading ? $"Chargement des bougies {_period.Label}…" : $"Pas d'historique {_period.Label} pour ce marché.",
+            TextRenderer.DrawText(g, Loading ? $"Chargement des {_period.Label} affichées…" : $"Pas assez d'historique sur {_period.Label} pour ce marché.",
                 _font, new Point(16, 16), MutedColor);
             return;
         }
@@ -276,7 +286,7 @@ public sealed class TickChart : Control
         }
         // Dernière bougie d'un autre jour (marché fermé, week-end) : on le dit clairement, avec la date.
         var lastLocal = _candles[^1].UtcTime.ToLocalTime();
-        var header = $"Bougies {_period.Label}  •  {_candles.Count} affichées";
+        var header = $"Durée affichée : {_period.Label}  •  bougies de {_period.BucketText}";
         var old = lastLocal.Date != DateTime.Now.Date;
         if (old)
             header += "  •  " + (string.IsNullOrWhiteSpace(ClosedNote) ? "" : ClosedNote + " : ") +
