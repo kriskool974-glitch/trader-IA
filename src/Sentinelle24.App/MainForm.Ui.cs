@@ -186,11 +186,7 @@ public sealed partial class MainForm
         {
             Dock = DockStyle.Top,
             Height = 92,
-#if NEWUI
-            ColumnCount = 7,
-#else
             ColumnCount = 6,
-#endif
             BackColor = Color.FromArgb(2, 11, 20),
             Padding = new Padding(20, 9, 14, 9)
         };
@@ -200,25 +196,6 @@ public sealed partial class MainForm
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 128));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 142));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 74));
-#if NEWUI
-        // Trader IA 3 : l'arrêt d'urgence est toujours visible, en haut à droite.
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 210));
-        _topEmergency = CreateButton("");
-        _topEmergency.AutoSize = false;
-        _topEmergency.Dock = DockStyle.Fill;
-        _topEmergency.Margin = new Padding(8, 4, 0, 4);
-        _topEmergency.ForeColor = Color.White;
-        _topEmergency.Font = new Font("Segoe UI Semibold", 10f, FontStyle.Bold);
-        _topEmergency.Click += (_, _) =>
-        {
-            if (_emergencyActive) ClearEmergencyWithConfirmation();
-            else EmergencyStop();
-            RefreshTopEmergency();
-            if (_currentPageIndex == SimpleHomePageIndex) UpdatePortfolioHome();
-        };
-        bar.Controls.Add(_topEmergency, 6, 0);
-        RefreshTopEmergency();
-#endif
 
         var heading = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, BackColor = bar.BackColor };
         heading.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
@@ -610,8 +587,7 @@ public sealed partial class MainForm
     {
 #if NEWUI
         UpdatePortfolioHome();
-        return;
-#endif
+#else
         if (_simplePilotButton is not null)
         {
             _simplePilotButton.Text = _autoTrainingEnabled
@@ -638,6 +614,7 @@ public sealed partial class MainForm
             prices.TrimEnd('.') + $" • frais simulés ≈ {fees:P1} l'aller-retour • argent fictif.";
         UpdateWhatToDo();
         _simpleHomeStatus.ForeColor = _emergencyActive ? Negative : Foreground;
+#endif
     }
 
     private Control BuildCommandCenterPage()

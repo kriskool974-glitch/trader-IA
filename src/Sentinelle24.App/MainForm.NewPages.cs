@@ -26,7 +26,11 @@ public sealed partial class MainForm
         };
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 54));
+#if NEWUI
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 480));
+#else
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 250));
+#endif
 
         var heading = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, BackColor = back };
         heading.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
@@ -68,6 +72,26 @@ public sealed partial class MainForm
         _notificationButton.Dock = DockStyle.None;
         _notificationButton.Margin = new Padding(8, 0, 0, 0);
         _notificationButton.Click += (_, _) => NavigateSidebar(3);
+#if NEWUI
+        // Trader IA 3 : l'arrêt d'urgence est toujours visible, tout à droite.
+        _topEmergency = CreateButton("");
+        _topEmergency.AutoSize = false;
+        _topEmergency.Width = 220;
+        _topEmergency.Height = 38;
+        _topEmergency.Margin = new Padding(8, 0, 0, 0);
+        _topEmergency.ForeColor = Color.White;
+        _topEmergency.Font = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold);
+        _topEmergency.Click += (_, _) =>
+        {
+            if (_emergencyActive) ClearEmergencyWithConfirmation();
+            else EmergencyStop();
+            RefreshTopEmergency();
+            RefreshTopBarStatus();
+            if (_currentPageIndex == SimpleHomePageIndex) UpdatePortfolioHome();
+        };
+        buttons.Controls.Add(_topEmergency);
+        RefreshTopEmergency();
+#endif
         buttons.Controls.Add(full);
         buttons.Controls.Add(_notificationButton);
         bar.Controls.Add(buttons, 2, 0);

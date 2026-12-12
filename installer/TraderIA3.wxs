@@ -12,7 +12,7 @@
            Codepage="1252"
            InstallerVersion="500">
     <SummaryInformation Description="Trader IA 3 — nouvelle interface, crypto, actions, ETF, matières premières, agents IA (argent fictif)" Manufacturer="Christophe B." />
-    <MajorUpgrade DowngradeErrorMessage="Une version plus récente de Trader IA 3 est déjà installée." />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="Une version plus récente de Trader IA 3 est déjà installée." />
     <MediaTemplate EmbedCab="yes" />
     <Icon Id="TraderIA3.ico" SourceFile="..\src\TraderIA3.App\TraderIA3.ico" />
     <Property Id="ARPPRODUCTICON" Value="TraderIA3.ico" />
