@@ -768,6 +768,7 @@ using (var coinbaseConsensus = JsonDocument.Parse(
     var flat = Enumerable.Range(0, 60).Select(index => 100 + (index % 2) * 0.05).ToList();
     var feeGuard = AgentCouncil.Evaluate(new AgentContext("ETH-EUR", flat, new BookSentiment(0.9, 0.1, 9, 1), null, null,
         Array.Empty<MarketMoveEvent>(), 0, RoundTripCost: 0.013));
+    Console.WriteLine($"DEBUG osc={oscillator.Stance} breadth={breadthUp.Stance} fee={feeGuard.Opinions.Single(opinion => opinion.Agent == AgentCouncil.FeeAgent).Stance} score={feeGuard.Score} summary={feeGuard.Summary}");
     Check(oscillator.Stance == AgentStance.Buy && breadthUp.Stance == AgentStance.Buy &&
           feeGuard.Opinions.Single(opinion => opinion.Agent == AgentCouncil.FeeAgent).Stance == AgentStance.Caution &&
           feeGuard.Score < AgentCouncil.Evaluate(new AgentContext("ETH-EUR", flat, new BookSentiment(0.9, 0.1, 9, 1), null, null,
