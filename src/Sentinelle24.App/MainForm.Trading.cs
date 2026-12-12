@@ -243,6 +243,8 @@ public sealed partial class MainForm
     private async Task<OrderBookDepth?> FetchDepthAsync(string product, CancellationToken token)
     {
         if (IsTraditional(product)) return null;
+        // Coinbase a dit « trop de demandes » : on laisse souffler 60 s au lieu d'insister.
+        if (DateTimeOffset.UtcNow < _depthPauseUntil) return null;
         try
         {
             return await _tradingClient.GetBookDepthAsync(product, 250, token);
@@ -251,12 +253,19 @@ public sealed partial class MainForm
         {
             throw;
         }
+        catch (Exception exception) when (exception.Message.Contains("429", StringComparison.Ordinal))
+        {
+            _depthPauseUntil = DateTimeOffset.UtcNow.AddSeconds(60);
+            return null;
+        }
         catch (Exception exception)
         {
             AppLog.Write(exception, $"Carnet {product}");
             return null;
         }
     }
+
+    private DateTimeOffset _depthPauseUntil;
 
     // ---------------------------------------------------------------- ordres
 
