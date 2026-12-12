@@ -550,7 +550,6 @@ public sealed partial class MainForm
         metrics.Controls.Add(CreateMetric("acc_pnl", "GAIN / PERTE LEVIER", FormatProfitLoss(total), total < 0 ? Negative : Positive), 3, 0);
         layout.Controls.Add(metrics, 0, 1);
 
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
         var cards = new CardListControl
         {
             Dock = DockStyle.Top,
@@ -630,8 +629,7 @@ public sealed partial class MainForm
                     break;
             }
         };
-        scroll.Controls.Add(cards);
-        layout.Controls.Add(scroll, 0, 2);
+        layout.Controls.Add(new PagedHost(cards, CardListControl.RowHeight), 0, 2);
         return layout;
     }
 

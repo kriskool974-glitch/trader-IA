@@ -78,7 +78,6 @@ public sealed partial class MainForm
         header.Controls.Add(RightButtons(CreateAsyncNavigateButton("Actualiser", () => RefreshNewsIfDueAsync(true))), 1, 0);
         layout.Controls.Add(header, 0, 0);
 
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
         _newsCards = new CardListControl
         {
             Dock = DockStyle.Top,
@@ -97,7 +96,7 @@ public sealed partial class MainForm
                 AppLog.Write(exception, "Ouverture d'un article");
             }
         };
-        scroll.Controls.Add(_newsCards);
+        var scroll = new PagedHost(_newsCards, CardListControl.RowHeight);
         layout.Controls.Add(scroll, 0, 1);
         RefreshNewsCards();
         if (_news.Count == 0) _ = RefreshNewsIfDueAsync(true);
@@ -135,13 +134,15 @@ public sealed partial class MainForm
 
     private Control BuildTeamPage()
     {
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
-        var body = new TableLayoutPanel { Dock = DockStyle.Top, Height = 700 + AgentReportHeight, ColumnCount = 1, RowCount = 5, BackColor = Background };
+        // Sans barre de défilement : la pyramide à gauche, le bulletin des spécialistes (en pages) à droite.
+        var page = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, BackColor = Background };
+        page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58));
+        page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
+        var body = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, BackColor = Background };
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 60));
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 300));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, AgentReportHeight));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 104));
+        body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         body.Controls.Add(SectionHeader("ÉQUIPE IA — PYRAMIDE DE DÉCISION",
             "Les spécialistes analysent, chaque chef de classe pondère ceux qui comptent pour son marché, le stratège tranche, le gardien du risque peut bloquer. Tous apprennent de leurs résultats."), 0, 0);
@@ -197,28 +198,26 @@ public sealed partial class MainForm
         body.Controls.Add(chiefs, 0, 3);
 
         // Niveau 1 : spécialistes, avec leur bulletin (gains, pertes, réussite, résultat net) et la pause automatique.
-        body.Controls.Add(BuildAgentReportCard(), 0, 4);
-
-        scroll.Controls.Add(body);
-        return scroll;
+        page.Controls.Add(body, 0, 0);
+        page.Controls.Add(BuildAgentReportCard(), 1, 0);
+        return page;
     }
 
     private static IReadOnlyList<string> ReportAgents =>
         AgentCouncil.DirectionalAgents.Append(NewsAgent.Name).ToList();
 
-    private static int AgentReportHeight => 64 + ReportAgents.Count * 68 + 12;
 
     /// <summary>Bulletin des agents : chaque avis est vérifié 30 min plus tard ; un agent qui se trompe de sens est mis en pause.</summary>
     private Control BuildAgentReportCard()
     {
         var host = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, BackColor = Background };
-        host.RowStyles.Add(new RowStyle(SizeType.Absolute, 60));
+        host.RowStyles.Add(new RowStyle(SizeType.Absolute, 84));
         host.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var cost = _portfolio.Costs.RoundTripRate;
         host.Controls.Add(SectionHeader("NIVEAU 1 — BULLETIN DES SPÉCIALISTES",
             $"Chaque avis est vérifié 30 min plus tard. Résultat : si on avait suivi ses {AgentTrackRecord.RecentWindow} derniers avis avec 100 € chacun, frais ({cost:P1}) déduits. " +
             $"Pause automatique si, sur {AgentTrackRecord.MinimumForPause} avis ou plus, il se trompe de sens en moyenne."), 0, 0);
-        var list = new CardListControl { Dock = DockStyle.Fill, Cursor = Cursors.Default };
+        var list = new CardListControl { Cursor = Cursors.Default };
         var records = _agentLearning.Records().ToDictionary(record => record.Agent, StringComparer.Ordinal);
         list.SetCards(ReportAgents.Select(name =>
         {
@@ -238,7 +237,7 @@ public sealed partial class MainForm
                 record.RecentCount == 0 ? Muted : net >= 0 ? Positive : Negative,
                 record.RecentCount == 0 ? "résultat net" : $"sur {record.RecentCount} avis, net");
         }).ToList());
-        host.Controls.Add(list, 0, 1);
+        host.Controls.Add(new PagedHost(list, CardListControl.RowHeight), 0, 1);
         return host;
     }
 

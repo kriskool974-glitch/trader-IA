@@ -29,7 +29,7 @@ public sealed class AdviceListControl : Control
         bool Held,
         bool Tradable);
 
-    private const int RowHeight = 104;
+    public const int RowHeight = 104;
     private static readonly Color Back = Color.FromArgb(3, 14, 25);
     private static readonly Color RowBack = Color.FromArgb(7, 25, 40);
     private static readonly Color RowHover = Color.FromArgb(12, 34, 52);

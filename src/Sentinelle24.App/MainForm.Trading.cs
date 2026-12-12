@@ -541,7 +541,6 @@ public sealed partial class MainForm
         top.Controls.Add(_marketStatus, 0, 3);
         layout.Controls.Add(top, 0, 0);
 
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
         _marketList = new MarketListControl { Dock = DockStyle.Top };
         _marketList.BuyClicked += async product => await OpenTradeTicketAsync(product);
         _marketList.SellClicked += async product => await SellProductAsync(product, true);
@@ -556,7 +555,7 @@ public sealed partial class MainForm
             SaveLeverageState();
             RefreshMarketList();
         };
-        scroll.Controls.Add(_marketList);
+        var scroll = new PagedHost(_marketList, MarketListControl.RowHeight);
         layout.Controls.Add(scroll, 0, 1);
 
         RefreshMarketList();
@@ -758,7 +757,7 @@ public sealed partial class MainForm
         if (_tickChart.Parent is not null) _tickChart.Parent.Controls.Remove(_tickChart);
         chartCard.Controls.Add(_tickChart);
         middle.Controls.Add(chartCard, 0, 0);
-        var agentsHost = new Panel { Dock = DockStyle.Fill, BackColor = Background, Padding = new Padding(10, 0, 0, 0), AutoScroll = true };
+        var agentsHost = new Panel { Dock = DockStyle.Fill, BackColor = Background, Padding = new Padding(10, 0, 0, 0), AutoScroll = false };
         _quickAgentCards = new CardListControl { Dock = DockStyle.Top, Cursor = Cursors.Default };
         _quickAgentSummary = new Label
         {
@@ -780,7 +779,7 @@ public sealed partial class MainForm
             Padding = new Padding(10, 8, 6, 6),
             Margin = new Padding(0, 0, 0, 8)
         };
-        agentsHost.Controls.Add(_quickAgentCards);
+        agentsHost.Controls.Add(new PagedHost(_quickAgentCards, CardListControl.RowHeight));
         agentsHost.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 8, BackColor = Background });
         agentsHost.Controls.Add(_quickMarketSheet);
         agentsHost.Controls.Add(_quickAgentSummary);
@@ -1421,7 +1420,6 @@ public sealed partial class MainForm
         layout.Controls.Add(SectionHeader(
             "MOUVEMENTS RAPIDES",
             "Chutes et hausses de plus de 1,5 % en 15 min, rebonds et replis, sur tous les marchés Coinbase en euros. Clic : mode rapide."), 0, 2);
-        var movesScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
         _monitorCards = new CardListControl
         {
             Dock = DockStyle.Top,
@@ -1433,13 +1431,12 @@ public sealed partial class MainForm
             _quickProduct = move.Product;
             ShowPage(QuickTradePageIndex);
         };
-        movesScroll.Controls.Add(_monitorCards);
+        var movesScroll = new PagedHost(_monitorCards, CardListControl.RowHeight);
         layout.Controls.Add(movesScroll, 0, 3);
 
         layout.Controls.Add(SectionHeader(
             "ORDRES LIMITÉS EN ATTENTE",
             "Argent fictif. Exécutés quand le prix vendeur atteint la limite ; valables 24 h, appli ouverte. Clic : annuler."), 0, 4);
-        var ordersScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
         _limitOrderCards = new CardListControl
         {
             Dock = DockStyle.Top,
@@ -1456,7 +1453,7 @@ public sealed partial class MainForm
             AppendJournal($"Ordre limité annulé : {order.Product} à {FormatPrice(order.LimitPrice)} €.");
             RefreshMonitorGrids();
         };
-        ordersScroll.Controls.Add(_limitOrderCards);
+        var ordersScroll = new PagedHost(_limitOrderCards, CardListControl.RowHeight);
         layout.Controls.Add(ordersScroll, 0, 5);
 
         RefreshMonitorGrids();

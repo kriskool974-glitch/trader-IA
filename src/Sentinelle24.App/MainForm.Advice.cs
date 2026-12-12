@@ -77,7 +77,6 @@ public sealed partial class MainForm
         };
         layout.Controls.Add(_adviceStatus, 0, 2);
 
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
         _adviceList = new AdviceListControl { Dock = DockStyle.Top };
         _adviceList.BuyClicked += async product => await OpenTradeTicketAsync(product);
         _adviceList.SellClicked += async product => await SellProductAsync(product, true);
@@ -86,7 +85,7 @@ public sealed partial class MainForm
             _quickProduct = product;
             ShowPage(QuickTradePageIndex);
         };
-        scroll.Controls.Add(_adviceList);
+        var scroll = new PagedHost(_adviceList, AdviceListControl.RowHeight);
         layout.Controls.Add(scroll, 0, 3);
 
         RefreshAdviceList();

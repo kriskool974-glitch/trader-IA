@@ -170,7 +170,7 @@ public sealed partial class MainForm
     // ---------------------------------------------------------------- carte Paramètres
 
     private Label? _analystStatus;
-    private Panel? _settingsScroll;
+    private int _settingsTab;
 
     private Control BuildAnalystSettings()
     {

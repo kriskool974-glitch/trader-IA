@@ -129,7 +129,6 @@ public sealed partial class MainForm
         });
         layout.Controls.Add(create, 0, 1);
 
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
         _alertCards = new CardListControl
         {
             Dock = DockStyle.Top,
@@ -156,7 +155,7 @@ public sealed partial class MainForm
             RefreshAlerts();
             SaveAppState();
         };
-        scroll.Controls.Add(_alertCards);
+        var scroll = new PagedHost(_alertCards, CardListControl.RowHeight);
         layout.Controls.Add(scroll, 0, 2);
         RefreshAlertCards();
         return layout;
@@ -203,20 +202,39 @@ public sealed partial class MainForm
 
     private Control BuildTraderSettingsPage()
     {
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
-        _settingsScroll = scroll;
+        // Sans barre de défilement : les réglages sont rangés en 3 onglets, chacun tient dans la fenêtre.
+        var page = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, BackColor = Background };
+        page.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
+        page.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var tabs = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = Background, Padding = new Padding(0, 4, 0, 8) };
+        foreach (var (index, label) in new[] { (0, "Ordres, agents et sécurité"), (1, "Pilote, téléphone et données"), (2, "✦ Agent analyste IA (clé gratuite)") })
+        {
+            var tab = CreateButton(label, _settingsTab == index);
+            tab.Height = 38;
+            tab.Margin = new Padding(0, 0, 10, 0);
+            tab.Click += (_, _) =>
+            {
+                _settingsTab = index;
+                ShowPage(_currentPageIndex);
+            };
+            tabs.Controls.Add(tab);
+        }
+        page.Controls.Add(tabs, 0, 0);
         var grid = new TableLayoutPanel
         {
-            Dock = DockStyle.Top,
-            Height = 1520,
+            Dock = DockStyle.Fill,
             ColumnCount = 3,
-            RowCount = 3,
+            RowCount = 1,
             BackColor = Background
         };
         for (var index = 0; index < 3; index++) grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3f));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 470));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 600));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 430));
+        grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        page.Controls.Add(grid, 0, 1);
+        void Place(Control card, int column, int row)
+        {
+            if (row != _settingsTab) return;
+            grid.Controls.Add(card, column, 0);
+        }
 
         // 1. Mes ordres fictifs
         var orders = SettingsColumn();
@@ -225,7 +243,7 @@ public sealed partial class MainForm
         orders.Controls.Add(SettingRow("Take profit (%)", _takeProfitPercent));
         orders.Controls.Add(_feeAwareEnabled);
         orders.Controls.Add(SettingsNote("Mode frais réduits : achat en ordre limite (0,40 %) au lieu d'un ordre au marché (0,60 %)."));
-        grid.Controls.Add(CardWithTitle("MES ORDRES FICTIFS", "Montant, stop loss et take profit par défaut", orders), 0, 0);
+        Place(CardWithTitle("MES ORDRES FICTIFS", "Montant, stop loss et take profit par défaut", orders), 0, 0);
 
         // 2. Agents IA
         var agents = SettingsColumn();
@@ -265,7 +283,7 @@ public sealed partial class MainForm
             $"{_agentTraderSettings.MaximumPositions} positions max • argent fictif.\nLes agents qui se trompent sont mis en pause (voir Équipe IA).");
         agentNote.Height = 110;
         agents.Controls.Add(agentNote);
-        grid.Controls.Add(CardWithTitle("AGENTS IA", "Ils tradent sur leur propre compte fictif", agents), 1, 0);
+        Place(CardWithTitle("AGENTS IA", "Ils tradent sur leur propre compte fictif", agents), 1, 0);
 
         // 3. Sécurité
         var safety = new Panel { Dock = DockStyle.Fill, BackColor = PanelColor, Padding = new Padding(18) };
@@ -288,7 +306,7 @@ public sealed partial class MainForm
         clearEmergency.Click += (_, _) => ClearEmergencyWithConfirmation();
         safety.Controls.Add(safetyText);
         safety.Controls.Add(clearEmergency);
-        grid.Controls.Add(CardWithTitle("SÉCURITÉ", "Compte réel verrouillé ; aucun ordre réel n'est envoyé", safety), 2, 0);
+        Place(CardWithTitle("SÉCURITÉ", "Compte réel verrouillé ; aucun ordre réel n'est envoyé", safety), 2, 0);
 
         // 4. Pilote automatique (réglages fins)
         var pilot = SettingsColumn();
@@ -320,17 +338,17 @@ public sealed partial class MainForm
             _status.Text = "Réglages conseillés restaurés.";
         };
         pilot.Controls.Add(defaults);
-        grid.Controls.Add(CardWithTitle("PILOTE AUTOMATIQUE", "Réglages fins de l'analyse et des rotations", pilot), 0, 1);
+        Place(CardWithTitle("PILOTE AUTOMATIQUE", "Réglages fins de l'analyse et des rotations", pilot), 0, 1);
 
         // 5. Téléphone
         var phone = SettingsColumn();
         phone.Controls.Add(_androidCompanionEnabled);
         phone.Controls.Add(_companionStatus);
         phone.Controls.Add(SettingsNote("Le téléphone voit l'état de l'appli sur le même Wi-Fi, en lecture seule : aucun achat ni réglage possible à distance."));
-        grid.Controls.Add(CardWithTitle("TÉLÉPHONE", "Suivre Trader IA depuis ton téléphone", phone), 1, 1);
+        Place(CardWithTitle("TÉLÉPHONE", "Suivre Trader IA depuis ton téléphone", phone), 1, 1);
 
         // 6. Données
-        grid.Controls.Add(CardWithTitle("DONNÉES", "Sources et sauvegarde",
+        Place(CardWithTitle("DONNÉES", "Sources et sauvegarde",
             TextPanel(
                 "Prix : Coinbase en direct, croisé avec 13 sources (Revolut X, Bitvavo, Binance, Kraken, OKX, Bybit, KuCoin, Bitget, Gate.io, Bitstamp, CoinGecko, CoinPaprika).\n\n" +
                 "Actions, ETF, matières, forex, indices : Yahoo Finance, contrôlés avec Nasdaq (actions et ETF américains) " +
@@ -340,13 +358,12 @@ public sealed partial class MainForm
                 "Portefeuilles, alertes et réglages sont sauvegardés sur ce PC. Aucune clé privée ni retrait possible.")), 2, 1);
 
         // 7. Agent analyste IA (modèle de langage : Gemini gratuit ou Claude)
-        grid.Controls.Add(CardWithTitle("AGENT ANALYSTE IA", "Un vrai modèle d'IA donne un deuxième avis argumenté", BuildAnalystSettings()), 0, 2);
+        Place(CardWithTitle("AGENT ANALYSTE IA", "Un vrai modèle d'IA donne un deuxième avis argumenté", BuildAnalystSettings()), 0, 2);
         var help = CardWithTitle("CLÉ GRATUITE", "Comment obtenir une clé Gemini sans payer", BuildAnalystHelp());
-        grid.Controls.Add(help, 1, 2);
-        grid.SetColumnSpan(help, 2);
+        Place(help, 1, 2);
+        if (_settingsTab == 2) grid.SetColumnSpan(help, 2);
 
-        scroll.Controls.Add(grid);
-        return scroll;
+        return page;
     }
 
     private FlowLayoutPanel SettingsColumn() => new()

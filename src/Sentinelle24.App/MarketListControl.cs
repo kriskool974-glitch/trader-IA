@@ -24,7 +24,7 @@ public sealed class MarketListControl : Control
         Color AgentColor = default,
         string Detail = "");
 
-    private const int RowHeight = 64;
+    public const int RowHeight = 64;
 
     /// <summary>Texte affiché quand la liste est vide.</summary>
     public string EmptyText { get; set; } = "Chargement des marchés Coinbase en euros…";

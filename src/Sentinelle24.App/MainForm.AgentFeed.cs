@@ -94,7 +94,6 @@ public sealed partial class MainForm
 
     private Control BuildAgentFeedList()
     {
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Background };
         _agentFeedCards = new CardListControl
         {
             Dock = DockStyle.Top,
@@ -106,7 +105,7 @@ public sealed partial class MainForm
             _quickProduct = status.Product;
             ShowPage(QuickTradePageIndex);
         };
-        scroll.Controls.Add(_agentFeedCards);
+        var scroll = new PagedHost(_agentFeedCards, CardListControl.RowHeight);
         RefreshAgentLiveFeed();
         return scroll;
     }
