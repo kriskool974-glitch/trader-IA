@@ -29,7 +29,8 @@ public sealed record LlmMarketBrief(
     IReadOnlyList<AgentOpinion> Opinions,
     IReadOnlyList<string> Headlines,
     bool MarketOpen,
-    double RoundTripCost);
+    double RoundTripCost,
+    IReadOnlyList<string>? AgentRecord = null);
 
 /// <summary>Avis rendu par l'agent analyste (conseil seulement, argent fictif).</summary>
 public sealed record LlmAdvice(
@@ -49,6 +50,11 @@ public static class LlmAnalystPrompt
 
     /// <summary>Durée pendant laquelle un avis reste valable dans le conseil.</summary>
     public static TimeSpan Validity { get; } = TimeSpan.FromMinutes(45);
+
+    /// <summary>Ce que le banc d'essai (2 ans, 6 cryptos, frais du comptant) a montré : rappelé à l'analyste.</summary>
+    public const string BenchSummary =
+        "Banc d'essai sur 2 ans (6 cryptos, frais compris) : seule la tendance de fond (journalier) a gagné, en achat ET vente ; " +
+        "les agents rapides (tendance courte, cassure, oscillateurs, moniteur, consensus, marché global) ne couvrent pas les frais.";
 
     public const string System =
         "Tu es l'analyste en chef d'une équipe d'agents de trading. Tu analyses UN marché à la fois pour un " +
@@ -100,6 +106,13 @@ public static class LlmAnalystPrompt
             foreach (var opinion in brief.Opinions.Where(opinion => opinion.Agent != AgentName))
                 text.AppendLine(string.Create(culture,
                     $"- {opinion.Agent} : {opinion.StanceLabel} ({opinion.Strength * 100:0} %){(opinion.Abstains ? " [sans données]" : "")} — {opinion.Reason}"));
+        }
+        text.AppendLine("Fiabilité des agents : " + BenchSummary);
+        if (brief.AgentRecord is { Count: > 0 })
+        {
+            text.AppendLine("Bulletin en direct des agents (avis notés chacun sur son horizon, résultat moyen AVANT frais) :");
+            foreach (var line in brief.AgentRecord.Take(14)) text.AppendLine("- " + Clip(line, 160));
+            text.AppendLine("Donne plus de poids aux agents dont le bulletin est bon, ignore ceux qui sont en pause ou négatifs.");
         }
         if (brief.Headlines.Count > 0)
         {

@@ -40,7 +40,7 @@ public sealed partial class MainForm
         string? ControlMode = null);
 
     // Les agents se notent eux-mêmes : chaque avis est vérifié 30 min plus tard et change leur poids.
-    private readonly AgentPerformanceTracker _agentLearning = new();
+    private readonly AgentPerformanceTracker _agentLearning = new(perAgentHorizons: true);
 
     private void LoadLeverageState()
     {
@@ -107,6 +107,7 @@ public sealed partial class MainForm
             ? cached.Depth
             : null;
         var ticker = _tickers.FirstOrDefault(item => item.Product.Equals(product, StringComparison.OrdinalIgnoreCase));
+        var crowd = CrowdData(product);
         var context = new AgentContext(
             product,
             _priceHistory.TryGetValue(product, out var history) ? history.ToList() : Array.Empty<double>(),
@@ -120,7 +121,9 @@ public sealed partial class MainForm
             _portfolio.Costs.RoundTripRate,
             MarketBreadth(),
             DailyCloses(product),
-            AnalystOpinion(product));
+            AnalystOpinion(product),
+            crowd.FearGreed,
+            crowd.Funding);
         var weights = _agentLearning.Weights();
         var council = AgentCouncil.Evaluate(context, weights);
         // Pyramide : spécialistes → chef de la classe d'actifs → stratège → gardien du risque.
@@ -332,9 +335,10 @@ public sealed partial class MainForm
                     var (stopFraction, targetFraction) = _agentTraderSettings.ProtectionFor(DailyVolatility(product), _portfolio.Costs.RoundTripRate);
                     var stop = entry * (1 - direction * stopFraction);
                     var target = entry * (1 + direction * targetFraction);
-                    if (_agentBook.TryOpen(product, intent.Side, _agentTraderSettings.MarginPerTrade, _agentTraderSettings.Leverage,
+                    var margin = _agentTraderSettings.MarginFor(_agentBook.Equity, stopFraction, _portfolio.Costs.RoundTripRate);
+                    if (_agentBook.TryOpen(product, intent.Side, margin, _agentTraderSettings.Leverage,
                             quote.Bid, quote.Ask, stop, target, now, "Agents IA", out var opened, out _) && opened is not null)
-                        AppendJournal($"Agents IA : {SideLabel(intent.Side)} x{opened.Leverage:0} {product} à {FormatPrice(opened.EntryPrice)} €, stop {stopFraction:P1}, objectif {targetFraction:P1} — {intent.Reason}");
+                        AppendJournal($"Agents IA : {SideLabel(intent.Side)} x{opened.Leverage:0} {product} à {FormatPrice(opened.EntryPrice)} €, mise {FormatMoney(margin)}, stop {stopFraction:P1}, objectif {targetFraction:P1} — {intent.Reason}");
                 }
                 _agentLastTrade[product] = now;
                 _agentStatuses[product] = AgentTrader.Explain(EvaluateAgents(product), product, _agentBook,

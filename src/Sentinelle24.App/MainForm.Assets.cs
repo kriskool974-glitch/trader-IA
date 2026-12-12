@@ -251,5 +251,6 @@ public sealed partial class MainForm
     {
         _assetClient.Dispose();
         _secondarySources.Dispose();
+        _crowd.Dispose();
     }
 }

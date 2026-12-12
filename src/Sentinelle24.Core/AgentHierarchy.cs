@@ -230,7 +230,8 @@ public static class AgentHierarchy
         new ChiefProfile("Chef crypto", AssetClass.Crypto, "carnet d'ordres, consensus 13 sources, mouvements rapides",
             W((AgentCouncil.BookAgent, 1.4), (AgentCouncil.ConsensusAgent, 1.4), (AgentCouncil.MonitorAgent, 1.2),
               (AgentCouncil.TrendAgent, 1.0), (AgentCouncil.OscillatorAgent, 0.8), (AgentCouncil.MarketAgent, 1.0),
-              (AgentCouncil.DeepTrendAgent, 1.2), (NewsAgent.Name, 0.8), (AgentCouncil.BreakoutAgent, 1.1), (AgentCouncil.AnalystAgent, 1.3))),
+              (AgentCouncil.DeepTrendAgent, 1.2), (NewsAgent.Name, 0.8), (AgentCouncil.BreakoutAgent, 1.1), (AgentCouncil.AnalystAgent, 1.3),
+              (AgentCouncil.FearGreedAgent, 0.8), (AgentCouncil.FundingAgent, 0.8))),
         new ChiefProfile("Chef actions", AssetClass.Action, "tendance de fond, climat du marché, actualité des sociétés",
             W((AgentCouncil.DeepTrendAgent, 1.5), (AgentCouncil.TrendAgent, 1.2), (AgentCouncil.MarketAgent, 1.2),
               (NewsAgent.Name, 1.3), (AgentCouncil.BreakoutAgent, 0.9), (AgentCouncil.AnalystAgent, 1.3), (AgentCouncil.OscillatorAgent, 0.8), (AgentCouncil.MonitorAgent, 0.8))),
@@ -275,10 +276,12 @@ public static class AgentHierarchy
             .Append(news)
             .Where(opinion => !opinion.Abstains && chief.Weights.TryGetValue(opinion.Agent, out var w) && w > 0 && Learned(opinion.Agent) > 0)
             .ToList();
-        var total = specialists.Sum(opinion => chief.Weights[opinion.Agent] * Learned(opinion.Agent) * AgentCouncil.VoteShare(opinion));
+        var activeNames = specialists.Select(opinion => opinion.Agent).ToList();
+        double Share(string agent) => AgentCouncil.FamilyShare(agent, activeNames);
+        var total = specialists.Sum(opinion => chief.Weights[opinion.Agent] * Learned(opinion.Agent) * Share(opinion.Agent) * AgentCouncil.VoteShare(opinion));
         var chiefScore = total <= 0
             ? 0
-            : specialists.Sum(opinion => chief.Weights[opinion.Agent] * Learned(opinion.Agent) * (opinion.Stance switch
+            : specialists.Sum(opinion => chief.Weights[opinion.Agent] * Learned(opinion.Agent) * Share(opinion.Agent) * (opinion.Stance switch
             {
                 AgentStance.Buy => opinion.Strength,
                 AgentStance.Sell => -opinion.Strength,

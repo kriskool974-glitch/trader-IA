@@ -139,7 +139,24 @@ public sealed partial class MainForm
             _ => "crypto"
         } : "crypto";
         return new LlmMarketBrief(product, name, label, price, ticker?.Change24hFraction ?? 0, history,
-            DailyCloses(product), opinions, headlines, open, _portfolio.Costs.RoundTripRate);
+            DailyCloses(product), opinions, headlines, open, _portfolio.Costs.RoundTripRate, AgentRecordLines());
+    }
+
+    /// <summary>Bulletin des agents pour l'analyste IA : justes / faux et résultat moyen sur leur horizon.</summary>
+    private IReadOnlyList<string> AgentRecordLines()
+    {
+        var culture = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+        return _agentLearning.Records()
+            .Where(record => record.Judged > 0 || record.RecentCount > 0)
+            .Select(record =>
+            {
+                var horizon = _agentLearning.HorizonFor(record.Agent);
+                var span = horizon.TotalHours >= 1 ? $"{horizon.TotalHours:0} h" : $"{horizon.TotalMinutes:0} min";
+                return $"{record.Agent} (noté à {span}) : {record.Correct} justes, {record.Wrong} faux, " +
+                       $"résultat moyen {record.RecentGrossAverage.ToString("+0.00 %;-0.00 %", culture)} sur {record.RecentCount} avis" +
+                       (record.Paused ? " — EN PAUSE (perd avant frais)" : "");
+            })
+            .ToList();
     }
 
     private async Task PumpAnalystAsync()

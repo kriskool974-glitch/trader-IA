@@ -67,8 +67,10 @@ public sealed class AgentPerformanceTracker
     private readonly Dictionary<string, List<double>> _recent = new(StringComparer.Ordinal);
     private readonly List<AgentPendingCall> _pending = new();
 
-    public AgentPerformanceTracker(TimeSpan? horizon = null, double threshold = 0.0065, TimeSpan? spacing = null, double? roundTripCost = null)
+    public AgentPerformanceTracker(TimeSpan? horizon = null, double threshold = 0.0065, TimeSpan? spacing = null, double? roundTripCost = null,
+        bool perAgentHorizons = false)
     {
+        PerAgentHorizons = perAgentHorizons;
         RoundTripCost = roundTripCost ?? threshold * 2;
         Horizon = horizon ?? TimeSpan.FromMinutes(30);
         Threshold = threshold;
@@ -83,12 +85,28 @@ public sealed class AgentPerformanceTracker
     public static IReadOnlyDictionary<string, TimeSpan> AgentHorizons { get; } =
         new Dictionary<string, TimeSpan>(StringComparer.Ordinal)
         {
+            // Chaque agent est noté sur l'horizon qu'il prétend prévoir (2.9.11) :
+            // carnet et mouvements rapides 1 h, élan et oscillateurs 4 h, humeur de la foule et tendance de fond 24 h.
+            [AgentCouncil.BookAgent] = TimeSpan.FromHours(1),
+            [AgentCouncil.MonitorAgent] = TimeSpan.FromHours(1),
+            [AgentCouncil.TrendAgent] = TimeSpan.FromHours(4),
+            [AgentCouncil.BreakoutAgent] = TimeSpan.FromHours(4),
+            [AgentCouncil.OscillatorAgent] = TimeSpan.FromHours(4),
+            [AgentCouncil.ConsensusAgent] = TimeSpan.FromHours(4),
+            [AgentCouncil.MarketAgent] = TimeSpan.FromHours(4),
+            [NewsAgent.Name] = TimeSpan.FromHours(4),
+            [AgentCouncil.AnalystAgent] = TimeSpan.FromHours(4),
+            [AgentCouncil.FearGreedAgent] = TimeSpan.FromHours(24),
+            [AgentCouncil.FundingAgent] = TimeSpan.FromHours(24),
             [AgentCouncil.DeepTrendAgent] = TimeSpan.FromHours(24)
         };
 
     /// <summary>Horizon de notation d'un agent.</summary>
     public TimeSpan HorizonFor(string agent) =>
-        AgentHorizons.TryGetValue(agent, out var horizon) ? horizon : Horizon;
+        (PerAgentHorizons || agent == AgentCouncil.DeepTrendAgent) && AgentHorizons.TryGetValue(agent, out var horizon) ? horizon : Horizon;
+
+    /// <summary>Vrai : chaque agent est noté sur son propre horizon (appli). Faux : seule la tendance de fond (24 h).</summary>
+    public bool PerAgentHorizons { get; }
 
     public double Threshold { get; }
     public TimeSpan Spacing { get; }
@@ -131,7 +149,8 @@ public sealed class AgentPerformanceTracker
             // perdre les avis lents (24 h) qui sont forcément les plus anciens.
             while (_pending.Count > MaximumPending)
             {
-                var oldest = _pending.FindIndex(item => item.Horizon is null);
+                var shortest = _pending.Min(item => item.Horizon ?? Horizon);
+                var oldest = _pending.FindIndex(item => (item.Horizon ?? Horizon) == shortest);
                 _pending.RemoveAt(oldest >= 0 ? oldest : 0);
             }
         }

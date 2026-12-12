@@ -30,7 +30,37 @@ if (args.Length > 0 && args[0] == "--agents")
         }
         catch (Exception exception) { Console.WriteLine($"{symbol}: données impossibles ({exception.Message})"); }
     }
-    var agentResults = AgentLab.Run(data, LabCosts.Taker);
+    // Humeur de la foule : indice peur/avidité (tout l'historique) et taux de financement Binance (2 ans).
+    using var crowd = new CrowdSources();
+    async Task<IReadOnlyList<TimedValue>?> Cached(string file, Func<Task<IReadOnlyList<TimedValue>>> load)
+    {
+        var path = Path.Combine(agentsOut, file);
+        try
+        {
+            if (File.Exists(path))
+                return JsonSerializer.Deserialize<double[][]>(await File.ReadAllTextAsync(path))!
+                    .Select(r => new TimedValue((long)r[0], r[1])).ToList();
+            var values = await load();
+            await File.WriteAllTextAsync(path, JsonSerializer.Serialize(values.Select(v => new[] { v.UnixTime, v.Value })));
+            return values;
+        }
+        catch (Exception exception)
+        {
+            Console.WriteLine($"{file}: données impossibles ({exception.Message})");
+            return null;
+        }
+    }
+    var fearGreed = await Cached("fear-greed.json", () => crowd.GetFearGreedAsync(0, CancellationToken.None));
+    Console.WriteLine($"Peur/avidité : {fearGreed?.Count ?? 0} jours");
+    var funding = new Dictionary<string, IReadOnlyList<TimedValue>>();
+    foreach (var symbol in data.Keys)
+    {
+        var from = DateTimeOffset.FromUnixTimeSeconds(data[symbol][0].UnixTime);
+        var rates = await Cached(symbol + "-funding.json", () => crowd.GetFundingHistoryAsync(symbol, from, CancellationToken.None));
+        if (rates is not null) funding[symbol] = rates;
+        Console.WriteLine($"{symbol}: {rates?.Count ?? 0} taux de financement");
+    }
+    var agentResults = AgentLab.Run(data, LabCosts.Taker, fearGreed, funding);
     var agentLines = agentResults.Select(AgentLab.Format).ToList();
     agentLines.Add("");
     agentLines.Add("SYNTHÈSE PAR AGENT (6 cryptos, frais du comptant 0,60 % + 0,60 % + glissement)");

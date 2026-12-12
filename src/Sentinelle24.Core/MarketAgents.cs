@@ -35,7 +35,9 @@ public sealed record AgentContext(
     double RoundTripCost = 0.013,
     double? MarketBreadth = null,
     IReadOnlyList<double>? DailyCloses = null,
-    AgentOpinion? Analyst = null);
+    AgentOpinion? Analyst = null,
+    double? FearGreed = null,
+    double? FundingRate = null);
 
 /// <param name="EntryBlocked">Veto du gardien du risque ou marché fermé : aucune nouvelle entrée.</param>
 public sealed record AgentVerdict(
@@ -62,6 +64,8 @@ public static class AgentCouncil
     public const string FeeAgent = "Agent frais";
     public const string DeepTrendAgent = "Agent tendance de fond";
     public const string BreakoutAgent = "Agent cassure";
+    public const string FearGreedAgent = "Agent peur/avidité";
+    public const string FundingAgent = "Agent financement";
     /// <summary>Modèle de langage (Gemini ou Claude) : vote seulement si une clé est enregistrée.</summary>
     public const string AnalystAgent = LlmAnalystPrompt.AgentName;
 
@@ -74,7 +78,31 @@ public static class AgentCouncil
 
     /// <summary>Agents qui donnent une direction (achat / vente). Risque et frais ne font que freiner.</summary>
     public static IReadOnlyList<string> DirectionalAgents { get; } =
-        new[] { TrendAgent, BookAgent, MonitorAgent, ConsensusAgent, OscillatorAgent, MarketAgent, DeepTrendAgent, BreakoutAgent, AnalystAgent };
+        new[] { TrendAgent, BookAgent, MonitorAgent, ConsensusAgent, OscillatorAgent, MarketAgent, DeepTrendAgent, BreakoutAgent, AnalystAgent,
+                FearGreedAgent, FundingAgent };
+
+    /// <summary>
+    /// Familles d'agents qui regardent la même chose : une famille ne compte que pour UNE voix
+    /// (le poids de chaque membre actif est divisé par le nombre de membres actifs), pour qu'un même
+    /// signal (le prix monte depuis quelques heures) ne soit pas compté trois ou quatre fois.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> Families { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [TrendAgent] = "élan court terme",
+        [BreakoutAgent] = "élan court terme",
+        [MonitorAgent] = "élan court terme",
+        [ConsensusAgent] = "élan court terme",
+        [FearGreedAgent] = "humeur de la foule",
+        [FundingAgent] = "humeur de la foule"
+    };
+
+    /// <summary>Part de voix d'un agent dans sa famille (1 s'il est seul ou sans famille).</summary>
+    public static double FamilyShare(string agent, IEnumerable<string> activeAgents)
+    {
+        if (!Families.TryGetValue(agent, out var family)) return 1;
+        var members = activeAgents.Count(other => Families.TryGetValue(other, out var f) && f == family);
+        return members <= 1 ? 1 : 1d / members;
+    }
 
     public static IReadOnlyList<string> AllAgents { get; } =
         DirectionalAgents.Concat(new[] { RiskAgent, FeeAgent }).ToList();
@@ -96,6 +124,8 @@ public static class AgentCouncil
             Market(context),
             DeepTrend(context),
             Breakout(context),
+            FearGreed(context),
+            Funding(context),
             Risk(context),
             Fees(context)
         };
@@ -106,10 +136,15 @@ public static class AgentCouncil
             weights is not null && weights.TryGetValue(agent, out var weight) && double.IsFinite(weight)
                 ? weight <= 0 ? 0 : Math.Clamp(weight, 0.1, 3)
                 : 1;
-        var directional = opinions.Where(opinion => DirectionalAgents.Contains(opinion.Agent) && !opinion.Abstains && Weight(opinion.Agent) > 0).ToList();
+        var active = opinions.Where(opinion => DirectionalAgents.Contains(opinion.Agent) && !opinion.Abstains && Weight(opinion.Agent) > 0).ToList();
+        var activeNames = active.Select(opinion => opinion.Agent).ToList();
+        double BaseWeight(string agent) => Weight(agent);
+        // Les agents d'une même famille se partagent une seule voix.
+        var directional = active;
+        double FamilyWeight(string agent) => BaseWeight(agent) * FamilyShare(agent, activeNames);
         // Un agent sans signal (« neutre ») compte pour moitié : il tempère sans noyer l'avis de ceux qui voient quelque chose.
-        var totalWeight = directional.Sum(opinion => Weight(opinion.Agent) * VoteShare(opinion));
-        var score = directional.Sum(opinion => Weight(opinion.Agent) * (opinion.Stance switch
+        var totalWeight = directional.Sum(opinion => FamilyWeight(opinion.Agent) * VoteShare(opinion));
+        var score = directional.Sum(opinion => FamilyWeight(opinion.Agent) * (opinion.Stance switch
         {
             AgentStance.Buy => opinion.Strength,
             AgentStance.Sell => -opinion.Strength,
@@ -186,6 +221,42 @@ public static class AgentCouncil
     /// Cassure : le cours sort du plus haut / plus bas des 30 derniers relevés. Plus fiable après une période
     /// calme (bandes resserrées), car l'énergie accumulée se libère dans le sens de la sortie.
     /// </summary>
+    /// <summary>Seuils fixés à l'avance (classiques), jamais ajustés sur le banc d'essai.</summary>
+    public const double ExtremeFear = 20, ExtremeGreed = 80;
+    public const double CrowdedLongFunding = 0.0003, CrowdedShortFunding = -0.0001;
+
+    /// <summary>
+    /// Indice peur / avidité (crypto) lu à contre-courant : peur extrême = la foule vend, souvent près d'un creux ;
+    /// avidité extrême = la foule achète, souvent près d'un sommet.
+    /// </summary>
+    internal static AgentOpinion FearGreed(AgentContext context)
+    {
+        if (context.FearGreed is not { } value || !double.IsFinite(value))
+            return new AgentOpinion(FearGreedAgent, AgentStance.Neutral, 0, "Indice peur/avidité indisponible (crypto seulement).", Abstains: true);
+        if (value <= ExtremeFear)
+            return new AgentOpinion(FearGreedAgent, AgentStance.Buy, 0.4, $"Peur extrême ({value:0}/100) : la foule vend, souvent près d'un creux.");
+        if (value >= ExtremeGreed)
+            return new AgentOpinion(FearGreedAgent, AgentStance.Sell, 0.4, $"Avidité extrême ({value:0}/100) : la foule achète, souvent près d'un sommet.");
+        return new AgentOpinion(FearGreedAgent, AgentStance.Neutral, 0, $"Humeur du marché {value:0}/100 : ni panique ni euphorie.");
+    }
+
+    /// <summary>
+    /// Taux de financement des contrats perpétuels (crypto) lu à contre-courant : très positif = trop d'acheteurs
+    /// à levier (risque de purge vers le bas) ; négatif = trop de vendeurs (risque de rachat brutal vers le haut).
+    /// </summary>
+    internal static AgentOpinion Funding(AgentContext context)
+    {
+        if (context.FundingRate is not { } rate || !double.IsFinite(rate))
+            return new AgentOpinion(FundingAgent, AgentStance.Neutral, 0, "Taux de financement indisponible (crypto seulement).", Abstains: true);
+        var culture = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+        var shown = (rate * 100).ToString("+0.000;-0.000", culture) + " % / 8 h";
+        if (rate >= CrowdedLongFunding)
+            return new AgentOpinion(FundingAgent, AgentStance.Sell, 0.35, $"Financement {shown} : trop d'acheteurs à levier, risque de chute.");
+        if (rate <= CrowdedShortFunding)
+            return new AgentOpinion(FundingAgent, AgentStance.Buy, 0.35, $"Financement {shown} : trop de vendeurs à découvert, risque de rebond brutal.");
+        return new AgentOpinion(FundingAgent, AgentStance.Neutral, 0, $"Financement {shown} : positions équilibrées.");
+    }
+
     internal static AgentOpinion Breakout(AgentContext context)
     {
         var prices = context.RecentPrices.Where(price => double.IsFinite(price) && price > 0).ToList();
@@ -423,8 +494,23 @@ public sealed record AgentTraderSettings(
     TimeSpan? Cooldown = null,
     TimeSpan? MinimumHold = null,
     double VolatilityStopMultiple = 0,
-    double MaximumStopFraction = 0.08)
+    double MaximumStopFraction = 0.08,
+    double RiskPerTrade = 0)
 {
+    /// <summary>
+    /// Marge à engager (2.9.11) : la taille dépend de la perte au stop. Perte visée = <see cref="RiskPerTrade"/>
+    /// du capital (frais compris), donc stop large = petite position, stop serré = plus grosse position.
+    /// Bornée entre 20 € et 2 × <see cref="MarginPerTrade"/>. RiskPerTrade = 0 : marge fixe.
+    /// </summary>
+    public double MarginFor(double equity, double stopFraction, double roundTripCost)
+    {
+        if (RiskPerTrade <= 0 || !double.IsFinite(equity) || equity <= 0 || !double.IsFinite(stopFraction) || stopFraction <= 0)
+            return MarginPerTrade;
+        var cost = double.IsFinite(roundTripCost) && roundTripCost > 0 ? roundTripCost : 0;
+        var exposure = equity * RiskPerTrade / (stopFraction + cost);
+        return Math.Round(Math.Clamp(exposure / Math.Max(1, Leverage), 20, MarginPerTrade * 2), 2);
+    }
+
     public TimeSpan EffectiveCooldown => Cooldown ?? TimeSpan.FromMinutes(10);
     public TimeSpan EffectiveMinimumHold => MinimumHold ?? TimeSpan.Zero;
 
@@ -457,7 +543,7 @@ public sealed record AgentTraderSettings(
     /// </summary>
     public static AgentTraderSettings Active { get; } = new(
         EntryScore: 0.30, StopFraction: 0.025, TargetFraction: 0.05, MaximumPositions: 4,
-        Cooldown: TimeSpan.FromHours(1), MinimumHold: TimeSpan.FromHours(2), VolatilityStopMultiple: 1.0);
+        Cooldown: TimeSpan.FromHours(1), MinimumHold: TimeSpan.FromHours(2), VolatilityStopMultiple: 1.0, RiskPerTrade: 0.01);
 
     public static AgentTraderSettings ForProfile(string? profile) =>
         string.Equals(profile, ActiveProfile, StringComparison.OrdinalIgnoreCase) ? Active : Prudent;

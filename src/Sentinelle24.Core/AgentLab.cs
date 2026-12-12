@@ -37,11 +37,14 @@ public static class AgentLab
     {
         AgentCouncil.TrendAgent, AgentCouncil.OscillatorAgent, AgentCouncil.BreakoutAgent,
         AgentCouncil.DeepTrendAgent, AgentCouncil.MonitorAgent, AgentCouncil.MarketAgent,
-        AgentCouncil.ConsensusAgent + " (variation 24 h)"
+        AgentCouncil.ConsensusAgent + " (variation 24 h)", AgentCouncil.FearGreedAgent, AgentCouncil.FundingAgent
     };
 
     /// <summary>Rejoue tous les agents sur les marchés donnés (bougies horaires alignées sur l'heure).</summary>
-    public static IReadOnlyList<AgentLabResult> Run(IReadOnlyDictionary<string, IReadOnlyList<Candle>> hourlyByProduct, LabCosts costs)
+    /// <param name="fearGreed">Indice peur/avidité journalier (alternative.me), même valeur pour toutes les cryptos.</param>
+    /// <param name="funding">Taux de financement par marché (Binance, toutes les 8 h).</param>
+    public static IReadOnlyList<AgentLabResult> Run(IReadOnlyDictionary<string, IReadOnlyList<Candle>> hourlyByProduct, LabCosts costs,
+        IReadOnlyList<TimedValue>? fearGreed = null, IReadOnlyDictionary<string, IReadOnlyList<TimedValue>>? funding = null)
     {
         // Part des marchés en hausse sur 24 h, heure par heure (pour l'agent marché global).
         var closeAt = hourlyByProduct.ToDictionary(pair => pair.Key,
@@ -80,9 +83,13 @@ public static class AgentLab
                 if (i < History) continue;
                 var recent = new ArraySegment<double>(closes, i - History + 1, History);
                 var change24h = i >= 24 && closes[i - 24] > 0 ? closes[i] / closes[i - 24] - 1 : 0;
+                // Seulement des valeurs déjà publiées à cette heure-là (jamais le futur).
+                var at = candles[i].UnixTime + 3600;
                 var context = new AgentContext(product, recent, null, null, null, monitor.Events, change24h,
                     MarketBreadth: Breadth(candles[i].UnixTime / 3600 * 3600),
-                    DailyCloses: dailyCloses.Append(closes[i]).ToList());
+                    DailyCloses: dailyCloses.Append(closes[i]).ToList(),
+                    FearGreed: CrowdSources.ValueAt(fearGreed, at, 2 * 86_400),
+                    FundingRate: CrowdSources.ValueAt(funding is not null && funding.TryGetValue(product, out var rates) ? rates : null, at, 86_400));
                 Set(AgentCouncil.TrendAgent, AgentCouncil.Trend(context));
                 Set(AgentCouncil.OscillatorAgent, AgentCouncil.Oscillator(context));
                 Set(AgentCouncil.BreakoutAgent, AgentCouncil.Breakout(context));
@@ -90,6 +97,8 @@ public static class AgentLab
                 Set(AgentCouncil.MonitorAgent, AgentCouncil.Monitor(context));
                 Set(AgentCouncil.MarketAgent, AgentCouncil.Market(context));
                 Set(AgentCouncil.ConsensusAgent + " (variation 24 h)", AgentCouncil.Consensus(context));
+                Set(AgentCouncil.FearGreedAgent, AgentCouncil.FearGreed(context));
+                Set(AgentCouncil.FundingAgent, AgentCouncil.Funding(context));
 
                 void Set(string agent, AgentOpinion opinion) =>
                     stances[agent][i] = opinion.Abstains ? 0 : opinion.Stance switch

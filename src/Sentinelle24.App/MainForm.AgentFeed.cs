@@ -28,7 +28,7 @@ public sealed partial class MainForm
 
     private string AgentProfileLabel() =>
         _agentProfile == AgentTraderSettings.ActiveProfile
-            ? $"ACTIF — suit la tendance de fond, achat et vente à découvert, {_agentTraderSettings.MaximumPositions} positions max"
+            ? $"ACTIF — suit la tendance de fond, achat et vente à découvert, mise réglée sur le stop, {_agentTraderSettings.MaximumPositions} positions max"
             : $"PRUDENT — suit la tendance de fond, stops serrés, {_agentTraderSettings.MaximumPositions} positions max";
 
     /// <summary>Une phrase pour l'accueil : état des agents et marché le plus proche d'un déclenchement.</summary>

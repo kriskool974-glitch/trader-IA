@@ -1086,6 +1086,77 @@ using (var coinbaseConsensus = JsonDocument.Parse(
           bench.All(r => double.IsFinite(r.Baseline24h)),
         "Banc des agents : chaque agent rejouable donne des avis sur l'historique et est comparé au hasard");
 }
+// --- Trader IA 2.9.11 : humeur de la foule, familles d'agents, horizons, taille selon le stop, bulletin pour l'analyste ---
+{
+    var c11Fg = CrowdSources.ParseFearGreed("{\"data\":[{\"value\":\"7\",\"timestamp\":\"1797033600\"},{\"value\":\"55\",\"timestamp\":\"1796947200\"},{\"value\":\"x\",\"timestamp\":\"1\"}]}");
+    var c11Now = CrowdSources.ParseFundingNow("[{\"symbol\":\"BTCUSDT\",\"lastFundingRate\":\"0.00040000\"},{\"symbol\":\"ETHBTC\",\"lastFundingRate\":\"0.1\"}]");
+    var c11Hist = CrowdSources.ParseFundingHistory("[{\"fundingTime\":1796976000001,\"fundingRate\":\"-0.0002\"}]");
+    Check(c11Fg.Count == 2 && c11Fg[0].Value == 55 && c11Fg[1].Value == 7 &&
+          c11Now.Count == 1 && Math.Abs(c11Now["BTC-EUR"] - 0.0004) < 1e-12 &&
+          c11Hist.Count == 1 && c11Hist[0].UnixTime == 1796976000 &&
+          CrowdSources.BinanceSymbol("SOL-EUR") == "SOLUSDT" &&
+          CrowdSources.ValueAt(c11Fg, 1797033599, 86_400 * 2) == 55 && CrowdSources.ValueAt(c11Fg, 1796947199, 86_400) is null &&
+          CrowdSources.ValueAt(c11Fg, 1797033600 + 86_400 * 3, 86_400) is null,
+        "Humeur de la foule : peur/avidité et financement lus, jamais une valeur du futur ni trop vieille");
+    var c11Prices = Enumerable.Repeat(100d, 60).ToList();
+    AgentContext Crowd(double? fg, double? funding) =>
+        new("BTC-EUR", c11Prices, null, null, null, Array.Empty<MarketMoveEvent>(), 0, FearGreed: fg, FundingRate: funding);
+    Check(AgentCouncil.FearGreed(Crowd(10, null)).Stance == AgentStance.Buy &&
+          AgentCouncil.FearGreed(Crowd(90, null)).Stance == AgentStance.Sell &&
+          AgentCouncil.FearGreed(Crowd(50, null)).Stance == AgentStance.Neutral &&
+          AgentCouncil.FearGreed(Crowd(null, null)).Abstains &&
+          AgentCouncil.Funding(Crowd(null, 0.0005)).Stance == AgentStance.Sell &&
+          AgentCouncil.Funding(Crowd(null, -0.0003)).Stance == AgentStance.Buy &&
+          AgentCouncil.Funding(Crowd(null, 0.0001)).Stance == AgentStance.Neutral &&
+          AgentCouncil.Funding(Crowd(null, null)).Abstains &&
+          AgentCouncil.Evaluate(Crowd(10, -0.0003)).Opinions.Any(o => o.Agent == AgentCouncil.FundingAgent && !o.Abstains),
+        "Agents peur/avidité et financement : à contre-courant de la foule, muets sans données (actions, ETF…)");
+    var c11Active = new[] { AgentCouncil.TrendAgent, AgentCouncil.BreakoutAgent, AgentCouncil.MonitorAgent, AgentCouncil.DeepTrendAgent };
+    AgentOpinion C11(string agent, AgentStance stance) => new(agent, stance, 0.5, "test");
+    var c11Echo = AgentCouncil.Evaluate(Crowd(null, null)); // juste pour vérifier que l'évaluation tourne
+    Check(Math.Abs(AgentCouncil.FamilyShare(AgentCouncil.TrendAgent, c11Active) - 1d / 3) < 1e-12 &&
+          AgentCouncil.FamilyShare(AgentCouncil.DeepTrendAgent, c11Active) == 1 &&
+          AgentCouncil.FamilyShare(AgentCouncil.TrendAgent, new[] { AgentCouncil.TrendAgent }) == 1 &&
+          c11Echo.Opinions.Count >= 12,
+        "Familles d'agents : tendance courte, cassure, moniteur et consensus se partagent une seule voix");
+    var c11Echoes = AgentHierarchy.Decide(new AgentVerdict(new[]
+    {
+        C11(AgentCouncil.TrendAgent, AgentStance.Buy), C11(AgentCouncil.BreakoutAgent, AgentStance.Buy),
+        C11(AgentCouncil.MonitorAgent, AgentStance.Buy), C11(AgentCouncil.ConsensusAgent, AgentStance.Buy),
+        C11(AgentCouncil.DeepTrendAgent, AgentStance.Sell)
+    }, AgentStance.Buy, 0.3, "conseil"), AssetClass.Crypto, new AgentOpinion(NewsAgent.Name, AgentStance.Neutral, 0, "rien", true), true);
+    Check(c11Echoes.ChiefScore < 0.3,
+        "Familles d'agents : quatre agents d'élan d'accord ne valent plus quatre voix face à la tendance de fond");
+    var c11Tracker = new AgentPerformanceTracker(perAgentHorizons: true);
+    var c11Plain = new AgentPerformanceTracker();
+    Check(c11Tracker.HorizonFor(AgentCouncil.BookAgent) == TimeSpan.FromHours(1) &&
+          c11Tracker.HorizonFor(AgentCouncil.TrendAgent) == TimeSpan.FromHours(4) &&
+          c11Tracker.HorizonFor(AgentCouncil.FearGreedAgent) == TimeSpan.FromHours(24) &&
+          c11Tracker.HorizonFor(AgentCouncil.DeepTrendAgent) == TimeSpan.FromHours(24) &&
+          c11Plain.HorizonFor(AgentCouncil.TrendAgent) == c11Plain.Horizon &&
+          AgentCouncil.DirectionalAgents.All(agent => AgentPerformanceTracker.AgentHorizons.ContainsKey(agent)),
+        "Notation : chaque agent est noté sur son propre horizon (1 h, 4 h ou 24 h)");
+    var c11T0 = new DateTimeOffset(2026, 12, 12, 0, 0, 0, TimeSpan.Zero);
+    c11Tracker.Record("BTC-EUR", new AgentVerdict(new[] { C11(AgentCouncil.BookAgent, AgentStance.Buy), C11(AgentCouncil.TrendAgent, AgentStance.Buy) },
+        AgentStance.Buy, 0.5, "x"), 100, c11T0);
+    var c11At1h = c11Tracker.Resolve(_ => 102, c11T0.AddMinutes(61));
+    var c11At4h = c11Tracker.Resolve(_ => 102, c11T0.AddHours(4).AddMinutes(1));
+    Check(c11At1h == 1 && c11At4h == 1,
+        "Notation : l'agent carnet est jugé après 1 h, l'agent tendance après 4 h");
+    var c11Active2 = AgentTraderSettings.Active;
+    var c11Narrow = c11Active2.MarginFor(1_000, 0.025, 0.013);
+    var c11Wide = c11Active2.MarginFor(1_000, 0.08, 0.013);
+    Check(c11Narrow > c11Wide && c11Wide >= 20 && c11Narrow <= c11Active2.MarginPerTrade * 2 &&
+          Math.Abs(c11Wide * c11Active2.Leverage * (0.08 + 0.013) - 10) < 0.1 &&
+          AgentTraderSettings.Prudent.MarginFor(1_000, 0.05, 0.013) == AgentTraderSettings.Prudent.MarginPerTrade,
+        "Taille de position : perte au stop ≈ 1 % du capital (stop large = petite mise), bornée");
+    var c11Prompt = LlmAnalystPrompt.Build(new LlmMarketBrief("BTC-EUR", "Bitcoin", "crypto", 100, 0, c11Prices, null,
+        Array.Empty<AgentOpinion>(), Array.Empty<string>(), true, 0.013,
+        new[] { "Agent tendance (noté à 4 h) : 3 justes, 9 faux, résultat moyen -0,20 % sur 12 avis — EN PAUSE" }));
+    Check(c11Prompt.Contains("Bulletin en direct des agents") && c11Prompt.Contains("EN PAUSE") &&
+          c11Prompt.Contains("seule la tendance de fond"),
+        "Analyste IA : reçoit le bulletin des agents et le résultat du banc d'essai");
+}
 // --- Étape 4 : barrière réelle Coinbase (verrouillée), signature JWT, bulletin des agents ---
 {
     var gateNow = new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero);
