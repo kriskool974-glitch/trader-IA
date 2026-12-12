@@ -90,6 +90,7 @@ public sealed partial class MainForm
                     if (effect.Length == 0) effect.Append("réagit sans erreur");
                     var failed = thrown is not null || newErrors.Length > 0 ||
                                  newDialogs.Any(dialog => dialog.Contains("erreur", StringComparison.OrdinalIgnoreCase));
+                    try { File.AppendAllText(Path.Combine(AppPaths.DataRoot, "test-boutons-en-cours.txt"), label + Environment.NewLine, Encoding.UTF8); } catch { }
                     report.Add(failed
                         ? $"ECHEC - {label} : {thrown ?? string.Join(" | ", newErrors.Concat(newDialogs))}"
                         : $"OK - {label} : {effect}");
@@ -110,7 +111,18 @@ public sealed partial class MainForm
         var failedCount = report.Count(line => line.StartsWith("ECHEC - ", StringComparison.Ordinal));
         report.Insert(0, $"Test des boutons Trader IA — {DateTime.Now:dd/MM/yyyy HH:mm} — {ok} OK, {failedCount} ECHEC, " +
                          $"{report.Count(line => line.StartsWith("PASSE", StringComparison.Ordinal))} passé(s)");
-        File.WriteAllLines(Path.Combine(directory, "test-boutons.txt"), report, Encoding.UTF8);
+        foreach (var target in new[] { directory, AppPaths.DataRoot })
+        {
+            try
+            {
+                Directory.CreateDirectory(target);
+                File.WriteAllLines(Path.Combine(target, "test-boutons.txt"), report, Encoding.UTF8);
+            }
+            catch (Exception exception)
+            {
+                AppLog.Write(exception, "Rapport du test des boutons");
+            }
+        }
     }
 
     private IEnumerable<Button> VisibleButtons()
