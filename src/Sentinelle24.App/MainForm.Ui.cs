@@ -712,8 +712,8 @@ public sealed partial class MainForm
             strip.Controls.Add(card, index, 0);
         }
         return CardWithTitle(
-            "LES 5 CANDIDATS SUIVIS EN DIRECT",
-            "Chaque place reste visible ; VALIDÉ signifie que tous les contrôles sont réussis",
+            "LES 5 MARCHÉS LES PLUS INTÉRESSANTS EN CE MOMENT",
+            "Achetables en euros d'abord. « Prêt à acheter » = tous les contrôles sont réussis (argent fictif).",
             strip);
     }
 

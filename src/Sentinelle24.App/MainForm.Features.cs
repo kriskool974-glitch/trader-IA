@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using Sentinelle24.Core;
 
@@ -741,7 +741,11 @@ public sealed partial class MainForm
 
     private void UpdateHomeCandidateCards()
     {
-        var followed = DecisionPolicy.SelectForDisplay(_latest, 5);
+        // Les marchés achetables en euros d'abord ; mots simples, sans jargon.
+        var followed = DecisionPolicy.SelectForDisplay(_latest, 12)
+            .OrderBy(result => DecisionPolicy.IsUsdcOnly(result.Product))
+            .Take(_homeCandidateCards.Count)
+            .ToList();
         for (var index = 0; index < _homeCandidateCards.Count; index++)
         {
             var card = _homeCandidateCards[index];
@@ -752,12 +756,24 @@ public sealed partial class MainForm
                 continue;
             }
             var result = followed[index];
-            var status = DecisionPolicy.CandidateStatus(result);
+            var name = result.Product.Replace("-EUR", "", StringComparison.OrdinalIgnoreCase)
+                .Replace("-USDC", "", StringComparison.OrdinalIgnoreCase);
+            var verdict = DecisionPolicy.IsValidated(result) ? "prêt à acheter"
+                : DecisionPolicy.IsPrudent(result) ? "possible, petite mise"
+                : result.IsValid && result.ForecastReady ? "à surveiller"
+                : "pas assez d’informations";
+            var trend = result.Signal switch
+            {
+                "HAUSSE" => "tendance : hausse",
+                "BAISSE" => "tendance : baisse",
+                "NEUTRE" => "tendance : hésitante",
+                _ => "pas assez de sources"
+            };
             card.Text =
-                $"{index + 1}. {result.Product}\n" +
-                $"{status} • {result.Signal}\n" +
-                $"{FormatPrice(CurrentDisplayPrice(result))} €\n" +
-                $"Sources {result.SourceCount}/{MultiSourceMarketClient.ConfiguredSourceCount} • accord {result.SourceAgreement:P0}" +
+                $"{index + 1}. {name}" + (DecisionPolicy.IsUsdcOnly(result.Product) ? "  (suivi seul)" : "") + "\n" +
+                $"{char.ToUpper(verdict[0]) + verdict[1..]}\n" +
+                $"{FormatPrice(CurrentDisplayPrice(result))} €  •  {trend}\n" +
+                $"Prix vérifiés : {result.SourceCount} sources, accord {result.SourceAgreement:P0}" +
                 (_analysisRefreshInProgress ? "\nMise à jour en cours" : string.Empty);
             card.ForeColor = DecisionPolicy.IsValidated(result)
                 ? Positive
