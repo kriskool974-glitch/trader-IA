@@ -167,7 +167,8 @@ public sealed partial class MainForm
             };
             var traditional = TraditionalMarkets.TryGet(ticker.Product, out var asset);
             var live = _quotes.TryGetValue(ticker.Product, out var quote) && quote.IsFresh(now, MaximumQuoteAge) ? quote : null;
-            var tradable = !traditional || _assetSnapshots.TryGetValue(ticker.Product, out var snapshot) && snapshot.IsOpen;
+            var tradable = TradableHere(ticker.Product) &&
+                (!traditional || _assetSnapshots.TryGetValue(ticker.Product, out var snapshot) && snapshot.IsOpen);
             rows.Add(new AdviceListControl.Row(
                 ticker.Product,
                 AssetDisplayName(ticker.Product),

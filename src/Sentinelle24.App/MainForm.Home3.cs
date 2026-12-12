@@ -354,8 +354,8 @@ public sealed partial class MainForm
         var records = _agentLearning.Records().ToDictionary(record => record.Agent, StringComparer.Ordinal);
         var crypto = _tickers.Where(ticker => ticker.Price > 0 && !DecisionPolicy.IsUsdcOnly(ticker.Product))
             .OrderByDescending(ticker => ticker.Volume24hEuros).Take(AdviceCryptoCount);
-        var traditional = MarketClasses.Where(assetClass => assetClass != AssetClass.Crypto)
-            .SelectMany(AssetTickers).Where(ticker => ticker.Price > 0);
+        // Occasions : cryptos Coinbase seulement (le reste n'est pas achetable ici).
+        var traditional = Enumerable.Empty<MarketTicker>();
         var candidates = new List<(MarketTicker Ticker, AgentVerdict Verdict, bool Open)>();
         foreach (var ticker in crypto.Concat(traditional))
         {

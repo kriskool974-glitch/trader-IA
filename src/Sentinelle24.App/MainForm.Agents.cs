@@ -131,6 +131,7 @@ public sealed partial class MainForm
         var assetClass = known ? asset.Class : AssetClass.Crypto;
         var news = NewsAgent.Evaluate(product, known ? asset.Name : null, _news, DateTimeOffset.UtcNow);
         var open = !known || _assetSnapshots.TryGetValue(product, out var snapshot) && snapshot.IsOpen;
+        if (!TradableHere(product)) open = false; // Trader IA 3 : pas sur Coinbase = jamais d'achat proposé.
         var hierarchy = AgentHierarchy.Decide(council, assetClass, news, open, weights);
         _lastHierarchy[product] = hierarchy;
         RequestAnalystIfUseful(product, hierarchy);
@@ -262,7 +263,7 @@ public sealed partial class MainForm
     private IEnumerable<string> AgentWatchList()
     {
         bool Open(string product) =>
-            !product.EndsWith("-USDC", StringComparison.OrdinalIgnoreCase) &&
+            !product.EndsWith("-USDC", StringComparison.OrdinalIgnoreCase) && TradableHere(product) &&
             (!TraditionalMarkets.TryGet(product, out _) || _assetSnapshots.TryGetValue(product, out var snapshot) && snapshot.IsOpen);
         var promising = _lastHierarchy
             .Where(pair => Math.Abs(pair.Value.FinalScore) >= 0.12)

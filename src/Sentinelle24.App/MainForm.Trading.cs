@@ -303,8 +303,27 @@ public sealed partial class MainForm
 
     // ---------------------------------------------------------------- ordres
 
-    private bool ManualTradingAllowed()
+    /// <summary>
+    /// Trader IA 3 : on trade sur Coinbase uniquement. Actions, ETF, forex, indices et matières premières
+    /// restent affichés pour information (et pour l'ambiance générale), mais ne s'achètent pas, même en fictif.
+    /// </summary>
+    private static bool TradableHere(string product) =>
+#if NEWUI
+        !IsTraditional(product);
+#else
+        true;
+#endif
+
+    private bool ManualTradingAllowed(string? product = null)
     {
+        if (product is not null && !TradableHere(product))
+        {
+            MessageBox.Show(
+                $"{AssetDisplayName(product)} n'est pas sur Coinbase : affiché pour information seulement. " +
+                "Trader IA 3 n'achète et ne vend que des cryptos Coinbase.",
+                AppPaths.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return false;
+        }
         if (_paused || _emergencyActive)
         {
             MessageBox.Show(
@@ -325,7 +344,7 @@ public sealed partial class MainForm
 
     private async Task OpenTradeTicketAsync(string product, TradeSide side = TradeSide.Long)
     {
-        if (!ManualTradingAllowed()) return;
+        if (!ManualTradingAllowed(product)) return;
         var quote = await FetchTradingQuoteAsync(product, _lifetimeCts.Token);
         var traditional = TraditionalMarkets.TryGet(product, out var tradAsset);
         var ticker = traditional
@@ -1391,7 +1410,7 @@ public sealed partial class MainForm
 
     private async Task QuickLeveragedAsync(TradeSide side)
     {
-        if (!ManualTradingAllowed() || _quickAmount is null || _quickStop is null || _quickTarget is null) return;
+        if (!ManualTradingAllowed(_quickProduct) || _quickAmount is null || _quickStop is null || _quickTarget is null) return;
         var quote = await FetchTradingQuoteAsync(_quickProduct, _lifetimeCts.Token);
         if (quote is null || !quote.IsFresh(DateTimeOffset.UtcNow, MaximumQuoteAge))
         {
@@ -1438,7 +1457,7 @@ public sealed partial class MainForm
             await QuickLeveragedAsync(TradeSide.Long);
             return;
         }
-        if (!ManualTradingAllowed() || _quickAmount is null || _quickStop is null || _quickTarget is null) return;
+        if (!ManualTradingAllowed(_quickProduct) || _quickAmount is null || _quickStop is null || _quickTarget is null) return;
         var quote = _quickQuote ?? await FetchTradingQuoteAsync(_quickProduct, _lifetimeCts.Token);
         if (quote is null)
         {

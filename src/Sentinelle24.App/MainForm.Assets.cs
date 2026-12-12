@@ -243,9 +243,12 @@ public sealed partial class MainForm
         TraditionalMarkets.TryGet(product, out var asset) ? asset.Name : product.Replace("-EUR", "", StringComparison.OrdinalIgnoreCase);
 
     private string AssetMarketState(string product) =>
-        _assetSnapshots.TryGetValue(product, out var snapshot)
+#if NEWUI
+        "info seulement, pas sur Coinbase • " +
+#endif
+        (_assetSnapshots.TryGetValue(product, out var snapshot)
             ? snapshot.IsOpen ? "marché ouvert" : $"marché fermé (dernier cours {snapshot.LastTradeUtc.ToLocalTime():dd/MM HH:mm})"
-            : "cours en chargement";
+            : "cours en chargement");
 
     private void DisposeAssets()
     {
