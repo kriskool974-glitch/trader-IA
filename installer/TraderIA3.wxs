@@ -1,0 +1,50 @@
+<!-- Installateur Windows Installer (.msi) de Trader IA 3 (deuxième appli, nouvelle interface), WiX Toolset 5.
+     Installée À CÔTÉ de Trader IA : autre UpgradeCode, autre dossier, autres raccourcis.
+     Installation par utilisateur (sans droits administrateur), raccourcis Bureau et menu Démarrer.
+     Construit par CONSTRUIRE_MSI_TRADER_IA_3.ps1 après PUBLIER_TRADER_IA_3.ps1. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Trader IA 3"
+           Manufacturer="Christophe B."
+           Version="3.0.0"
+           UpgradeCode="5EA151E2-72A6-411F-AD7E-5B1715CDE993"
+           Scope="perUser"
+           Language="1036"
+           Codepage="1252"
+           InstallerVersion="500">
+    <SummaryInformation Description="Trader IA 3 — nouvelle interface, crypto, actions, ETF, matières premières, agents IA (argent fictif)" Manufacturer="Christophe B." />
+    <MajorUpgrade DowngradeErrorMessage="Une version plus récente de Trader IA 3 est déjà installée." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="TraderIA3.ico" SourceFile="..\src\TraderIA3.App\TraderIA3.ico" />
+    <Property Id="ARPPRODUCTICON" Value="TraderIA3.ico" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsDir" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="TraderIA3" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="DesktopFolder" />
+
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Files Include="..\publication\TraderIA3\**" />
+    </ComponentGroup>
+
+    <Component Id="Shortcuts" Directory="INSTALLFOLDER" Guid="722B431D-A5D3-421E-A19B-923370254222">
+      <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Trader IA 3"
+                Description="Trader IA 3 — nouvelle interface, agents IA, argent fictif" Target="[INSTALLFOLDER]TraderIA3.exe"
+                WorkingDirectory="INSTALLFOLDER" Icon="TraderIA3.ico" />
+      <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="Trader IA 3"
+                Description="Trader IA 3 — nouvelle interface, agents IA, argent fictif" Target="[INSTALLFOLDER]TraderIA3.exe"
+                WorkingDirectory="INSTALLFOLDER" Icon="TraderIA3.ico" />
+      <RemoveFolder Id="RemoveProgramsDir" Directory="ProgramsDir" On="uninstall" />
+      <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+      <RegistryValue Root="HKCU" Key="Software\TraderIA3" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+
+    <Feature Id="Main" Title="Trader IA 3" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="Shortcuts" />
+    </Feature>
+  </Package>
+</Wix>

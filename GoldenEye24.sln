@@ -10,6 +10,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GoldenEye24.SelfTest", "src
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GoldenEye24.ResearchRunner", "src\Sentinelle24.ResearchRunner\Sentinelle24.ResearchRunner.csproj", "{3F27CE29-58B8-47BE-97DF-CE8C9FB9DB31}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TraderIA3.App", "src\TraderIA3.App\TraderIA3.App.csproj", "{6A1C3E52-7B0D-4E8F-9C21-3D5A7F9B0E14}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -32,5 +34,9 @@ Global
 		{3F27CE29-58B8-47BE-97DF-CE8C9FB9DB31}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{3F27CE29-58B8-47BE-97DF-CE8C9FB9DB31}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{3F27CE29-58B8-47BE-97DF-CE8C9FB9DB31}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6A1C3E52-7B0D-4E8F-9C21-3D5A7F9B0E14}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6A1C3E52-7B0D-4E8F-9C21-3D5A7F9B0E14}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6A1C3E52-7B0D-4E8F-9C21-3D5A7F9B0E14}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6A1C3E52-7B0D-4E8F-9C21-3D5A7F9B0E14}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

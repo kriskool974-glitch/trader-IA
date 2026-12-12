@@ -186,7 +186,11 @@ public sealed partial class MainForm
         {
             Dock = DockStyle.Top,
             Height = 92,
+#if NEWUI
+            ColumnCount = 7,
+#else
             ColumnCount = 6,
+#endif
             BackColor = Color.FromArgb(2, 11, 20),
             Padding = new Padding(20, 9, 14, 9)
         };
@@ -196,6 +200,25 @@ public sealed partial class MainForm
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 128));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 142));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 74));
+#if NEWUI
+        // Trader IA 3 : l'arrêt d'urgence est toujours visible, en haut à droite.
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 210));
+        _topEmergency = CreateButton("");
+        _topEmergency.AutoSize = false;
+        _topEmergency.Dock = DockStyle.Fill;
+        _topEmergency.Margin = new Padding(8, 4, 0, 4);
+        _topEmergency.ForeColor = Color.White;
+        _topEmergency.Font = new Font("Segoe UI Semibold", 10f, FontStyle.Bold);
+        _topEmergency.Click += (_, _) =>
+        {
+            if (_emergencyActive) ClearEmergencyWithConfirmation();
+            else EmergencyStop();
+            RefreshTopEmergency();
+            if (_currentPageIndex == SimpleHomePageIndex) UpdatePortfolioHome();
+        };
+        bar.Controls.Add(_topEmergency, 6, 0);
+        RefreshTopEmergency();
+#endif
 
         var heading = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, BackColor = bar.BackColor };
         heading.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
@@ -262,7 +285,7 @@ public sealed partial class MainForm
         {
             Dock = DockStyle.Top,
             Height = 78,
-            Text = "◉  Trader IA",
+            Text = "◉  " + AppPaths.ProductName,
             ForeColor = Foreground,
             Font = new Font("Segoe UI Semibold", 14, FontStyle.Bold),
             Padding = new Padding(4, 4, 0, 0)
@@ -295,6 +318,27 @@ public sealed partial class MainForm
             ("⚙  PARAMÈTRES", 11),
             ("?  AIDE", 12)
         };
+#if NEWUI
+        // Trader IA 3 : 3 onglets principaux, puis tout le reste sous « Plus ».
+        const int firstMoreEntry = MarketsPageIndex;
+        var simpleEntries = new (string Text, int PageIndex)[]
+        {
+            ("⌂  ACCUEIL", SimpleHomePageIndex),
+            ("◆  CONSEIL IA", AdvicePageIndex),
+            ("⚡  MODE RAPIDE", QuickTradePageIndex),
+            ("⇅  MARCHÉS", MarketsPageIndex),
+            ("☷  MES POSITIONS", 7),
+            ("▦  PORTEFEUILLES", AccountsPageIndex),
+            ("▥  TOP 15", Top15CardsPageIndex),
+            ("📰  ACTUALITÉ", NewsPageIndex),
+            ("▲  ÉQUIPE IA", TeamPageIndex),
+            ("◎  MONITEUR IA", MonitorPageIndex),
+            ("⚠  ALERTES", 3),
+            ("⚙  PARAMÈTRES", 11),
+            ("?  AIDE", 12)
+        };
+#else
+        const int firstMoreEntry = Top15CardsPageIndex;
         var simpleEntries = new (string Text, int PageIndex)[]
         {
             ("⌂  ACCUEIL", SimpleHomePageIndex),
@@ -311,13 +355,18 @@ public sealed partial class MainForm
             ("▦  COMPTES", AccountsPageIndex),
             ("⚙  PARAMÈTRES", 11)
         };
+#endif
         foreach (var entry in simpleEntries)
         {
-            if (entry.PageIndex == Top15CardsPageIndex)
+            if (entry.PageIndex == firstMoreEntry)
             {
                 _simpleMoreLabel = new Label
                 {
+#if NEWUI
+                    Text = "☰  PLUS",
+#else
                     Text = "PLUS D'OUTILS",
+#endif
                     AutoSize = false,
                     Width = 160,
                     Height = 34,
@@ -413,6 +462,12 @@ public sealed partial class MainForm
         _currentPageIndex = index;
         _pageTitle.Text = PageTitles[index];
         _pageSubtitle.Text = PageSubtitles[index];
+#if NEWUI
+        if (index == SimpleHomePageIndex)
+            _pageSubtitle.Text = "Ton argent, tes portefeuilles, tes positions, puis l'avis des IA";
+        else if (index == AccountsPageIndex)
+            _pageTitle.Text = "PORTEFEUILLES";
+#endif
         UpdateNavigationStyles(index);
 
         _pageHost.SuspendLayout();
@@ -434,7 +489,11 @@ public sealed partial class MainForm
                 9 => BuildEvaluationPage(),
                 10 => BuildTrainingPage(),
                 11 => BuildTraderSettingsPage(),
+#if NEWUI
+                SimpleHomePageIndex => BuildPortfolioHomePage(),
+#else
                 SimpleHomePageIndex => BuildSimpleHomePage(),
+#endif
                 MarketsPageIndex => BuildMarketsPage(),
                 QuickTradePageIndex => BuildQuickTradePage(),
                 MonitorPageIndex => BuildMonitorPage(),
@@ -549,6 +608,10 @@ public sealed partial class MainForm
 
     private void UpdateSimpleHome()
     {
+#if NEWUI
+        UpdatePortfolioHome();
+        return;
+#endif
         if (_simplePilotButton is not null)
         {
             _simplePilotButton.Text = _autoTrainingEnabled

@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Trader IA 3 : deuxième appli, nouvelle interface (accueil portefeuilles, 3 onglets + « Plus »).
+       Même code que Trader IA (src\Sentinelle24.App), compilé avec NEWUI : nom, exe, données et verrou à part. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <AssemblyName>TraderIA3</AssemblyName>
+    <ApplicationIcon>TraderIA3.ico</ApplicationIcon>
+    <RootNamespace>Sentinelle24.App</RootNamespace>
+    <DefineConstants>$(DefineConstants);NEWUI</DefineConstants>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Version>3.0.0</Version>
+    <AssemblyVersion>3.0.0.0</AssemblyVersion>
+    <FileVersion>3.0.0.0</FileVersion>
+    <InformationalVersion>3.0.0-trader-ia-3</InformationalVersion>
+    <Product>Trader IA 3</Product>
+    <Description>Trader IA 3 : nouvelle interface (portefeuilles d'abord, avis des IA), argent fictif. Les ordres réels restent verrouillés.</Description>
+    <Authors>Christophe B.</Authors>
+    <Company>Trader IA</Company>
+    <Copyright>Copyright © 2026 Christophe B. Tous droits réservés.</Copyright>
+    <Deterministic>true</Deterministic>
+    <ApplicationManifest>..\Sentinelle24.App\app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Sentinelle24.App\**\*.cs" Exclude="..\Sentinelle24.App\obj\**;..\Sentinelle24.App\bin\**" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Sentinelle24.Core\Sentinelle24.Core.csproj" />
+  </ItemGroup>
+</Project>

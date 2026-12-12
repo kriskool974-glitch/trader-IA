@@ -427,7 +427,7 @@ public sealed partial class MainForm : Form
             _riskSettings,
             (double)_recommendedOrderAmount.Value,
             _rotationGovernance);
-        Text = "Trader IA — crypto, actions, ETF, forex, indices, mini-contrats • agents IA • argent fictif";
+        Text = AppPaths.ProductName + " — crypto, actions, ETF, forex, indices, mini-contrats • agents IA • argent fictif";
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { /* icône par défaut */ }
         Width = 1660;
         Height = 1000;
@@ -515,6 +515,9 @@ public sealed partial class MainForm : Form
         _quoteTimer.Tick += async (_, _) => await RefreshNewsIfDueAsync();
         _quoteTimer.Tick += async (_, _) => await PumpAnalystAsync();
         _quoteTimer.Tick += (_, _) => TextFit.AttachAll(this);
+#if NEWUI
+        StartPortfolioHomeRefresh();
+#endif
         Shown += async (_, _) =>
         {
             RestoreControlMode();
