@@ -4,7 +4,7 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="Trader IA"
            Manufacturer="Christophe B."
-           Version="2.9.1"
+           Version="2.9.2"
            UpgradeCode="D40A40F9-456A-420D-8B77-F9AF317C0BD8"
            Scope="perUser"
            Language="1036"

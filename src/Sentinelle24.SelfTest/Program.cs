@@ -2456,6 +2456,17 @@ catch (Exception exception)
           chief29.ChiefScore < 0 && AgentCouncil.DirectionalAgents.Contains(AgentCouncil.AnalystAgent) &&
           AgentCouncil.DirectionalAgents.Contains(AgentCouncil.BreakoutAgent),
         "Pyramide : l'analyste IA vote dans le conseil et chez le chef de classe quand il a un avis");
+    var share29 = AgentCouncil.VoteShare(new AgentOpinion("x", AgentStance.Neutral, 0, "")) == 0.5 &&
+                  AgentCouncil.VoteShare(new AgentOpinion("x", AgentStance.Sell, 0.4, "")) == 1;
+    var diluted29 = AgentHierarchy.Decide(new AgentVerdict(new[]
+    {
+        new AgentOpinion(AgentCouncil.TrendAgent, AgentStance.Buy, 0.6, "t"), new AgentOpinion(AgentCouncil.BookAgent, AgentStance.Buy, 0.6, "t"),
+        new AgentOpinion(AgentCouncil.ConsensusAgent, AgentStance.Neutral, 0, "t"), new AgentOpinion(AgentCouncil.MonitorAgent, AgentStance.Neutral, 0, "t"),
+        new AgentOpinion(AgentCouncil.OscillatorAgent, AgentStance.Neutral, 0, "t"), new AgentOpinion(AgentCouncil.MarketAgent, AgentStance.Neutral, 0, "t"),
+        new AgentOpinion(AgentCouncil.RiskAgent, AgentStance.Neutral, 0, "t"), new AgentOpinion(AgentCouncil.FeeAgent, AgentStance.Neutral, 0, "t")
+    }, AgentStance.Neutral, 0.2, "c"), AssetClass.Crypto, new AgentOpinion(NewsAgent.Name, AgentStance.Neutral, 0, "rien", true), true);
+    Check(share29 && diluted29.ChiefScore > 0.3,
+        "Agents : un agent sans signal compte pour moitié, il ne noie plus l'avis de ceux qui voient quelque chose");
 }
 
 if (failures.Count > 0)
