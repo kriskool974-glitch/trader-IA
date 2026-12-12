@@ -88,7 +88,19 @@ public sealed partial class MainForm
             try
             {
                 if (_priceHistory.TryGetValue(product, out var existing) && existing.Count >= 60) continue;
-                var candles = await _tradingClient.GetCandlesAsync(product, 60, 120, _lifetimeCts.Token);
+                // Coinbase a dit « trop de requêtes » : on attend la fin de la pause, puis on continue doucement.
+                await WaitForCoinbaseHistoryAsync(_lifetimeCts.Token);
+                IReadOnlyList<Candle> candles;
+                try
+                {
+                    candles = await _tradingClient.GetCandlesAsync(product, 60, 120, _lifetimeCts.Token);
+                }
+                catch (Exception exception) when (IsCoinbaseLimit(exception))
+                {
+                    PauseCoinbaseHistory();
+                    await WaitForCoinbaseHistoryAsync(_lifetimeCts.Token);
+                    candles = await _tradingClient.GetCandlesAsync(product, 60, 120, _lifetimeCts.Token);
+                }
                 if (candles.Count < 10) continue;
                 var live = _priceHistory.TryGetValue(product, out var current) ? current.ToList() : new List<double>();
                 var seeded = candles.Select(candle => candle.Close).Where(close => close > 0).Concat(live).TakeLast(MaximumPriceHistory).ToList();
@@ -98,10 +110,16 @@ public sealed partial class MainForm
             {
                 return;
             }
+            catch (Exception exception) when (IsCoinbaseLimit(exception))
+            {
+                // Toujours refusé après la pause : ce marché sera repris au prochain passage, sans alerte.
+                PauseCoinbaseHistory();
+            }
             catch (Exception exception)
             {
                 AppLog.Write(exception, $"Historique de départ des agents {product}");
             }
+            await Task.Delay(150, _lifetimeCts.Token).ContinueWith(_ => { }, TaskScheduler.Default);
         }
         if (_currentPageIndex == AdvicePageIndex) RefreshAdviceList();
         RefreshMarketList();
@@ -266,6 +284,22 @@ public sealed partial class MainForm
     }
 
     private DateTimeOffset _depthPauseUntil;
+
+    // Pause commune des historiques Coinbase (bougies) après un refus 429 « trop de requêtes ».
+    private DateTimeOffset _coinbaseHistoryPauseUntil;
+
+    private static bool IsCoinbaseLimit(Exception exception) =>
+        exception.Message.Contains("429", StringComparison.Ordinal);
+
+    private bool CoinbaseHistoryPaused => DateTimeOffset.UtcNow < _coinbaseHistoryPauseUntil;
+
+    private void PauseCoinbaseHistory() => _coinbaseHistoryPauseUntil = DateTimeOffset.UtcNow.AddSeconds(60);
+
+    private async Task WaitForCoinbaseHistoryAsync(CancellationToken token)
+    {
+        var wait = _coinbaseHistoryPauseUntil - DateTimeOffset.UtcNow;
+        if (wait > TimeSpan.Zero) await Task.Delay(wait, token);
+    }
 
     // ---------------------------------------------------------------- ordres
 

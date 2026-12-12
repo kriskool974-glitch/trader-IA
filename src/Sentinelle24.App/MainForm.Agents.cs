@@ -176,10 +176,17 @@ public sealed partial class MainForm
             IReadOnlyList<double> closes;
             if (TraditionalMarkets.TryGet(product, out var asset))
                 closes = await _assetClient.GetDailyClosesAsync(asset.Symbol, _lifetimeCts.Token);
+            else if (CoinbaseHistoryPaused)
+                return; // Coinbase en pause après un refus : repris au prochain passage.
             else
                 closes = (await _tradingClient.GetCandlesAsync(product, 86_400, 120, _lifetimeCts.Token))
                     .OrderBy(candle => candle.UnixTime).Select(candle => candle.Close).ToList();
             if (closes.Count >= 60) _dailyCloses[product] = (closes, DateTimeOffset.UtcNow);
+        }
+        catch (Exception exception) when (IsCoinbaseLimit(exception) && !TraditionalMarkets.TryGet(product, out _))
+        {
+            // « Trop de requêtes » : pause de 60 s pour tous les historiques Coinbase, sans alerte.
+            PauseCoinbaseHistory();
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
