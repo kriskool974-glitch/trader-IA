@@ -2585,6 +2585,9 @@ catch (Exception exception)
         "Agents : un agent sans signal compte pour moitié, il ne noie plus l'avis de ceux qui voient quelque chose");
 }
 
+// --- Trader AI V2 multi AI : conseil de plusieurs IA (Gemini, Mistral, Groq, Ollama) ---
+MultiAiCouncilTests.Run(Check);
+
 if (failures.Count > 0)
 {
     Console.WriteLine(

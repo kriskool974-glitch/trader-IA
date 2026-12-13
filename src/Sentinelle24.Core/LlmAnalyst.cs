@@ -14,7 +14,11 @@ public enum LlmProvider
 {
     Aucun,
     Gemini,
-    Claude
+    Claude,
+    // V2 multi-IA : ajoutés à la fin pour garder la valeur des fournisseurs déjà enregistrés.
+    Mistral,
+    Groq,
+    Ollama
 }
 
 /// <summary>Ce que l'agent analyste reçoit pour juger un marché (aucune donnée de compte réel).</summary>
@@ -172,20 +176,21 @@ public static class LlmAnalystPrompt
     }
 
     /// <summary>Convertit l'avis en voix du conseil ; s'abstient s'il est trop vieux ou absent.</summary>
-    public static AgentOpinion ToOpinion(LlmAdvice? advice, DateTimeOffset now, string idleReason)
+    public static AgentOpinion ToOpinion(LlmAdvice? advice, DateTimeOffset now, string idleReason, string? agentName = null)
     {
+        var name = agentName ?? AgentName;
         if (advice is null)
-            return new AgentOpinion(AgentName, AgentStance.Neutral, 0, idleReason, Abstains: true);
+            return new AgentOpinion(name, AgentStance.Neutral, 0, idleReason, Abstains: true);
         var age = now - advice.At;
         if (age > Validity)
-            return new AgentOpinion(AgentName, AgentStance.Neutral, 0,
+            return new AgentOpinion(name, AgentStance.Neutral, 0,
                 $"Dernier avis trop ancien ({age.TotalMinutes:0} min) : nouvel avis en attente.", Abstains: true);
         var reason = string.IsNullOrWhiteSpace(advice.Summary) ? "Analyse du modèle de langage." : advice.Summary;
         if (!string.IsNullOrWhiteSpace(advice.Risk)) reason += " Risque : " + advice.Risk;
         // Un avis directionnel peu convaincu (< 40 %) reste un « attendre » : l'analyste ne doit pas pousser à trader.
         if (advice.Stance is AgentStance.Buy or AgentStance.Sell && advice.Confidence < 0.4)
-            return new AgentOpinion(AgentName, AgentStance.Neutral, 0, $"Penche {(advice.Stance == AgentStance.Buy ? "achat" : "vente")} sans conviction ({advice.Confidence:P0}). {reason}");
-        return new AgentOpinion(AgentName, advice.Stance, advice.Stance == AgentStance.Neutral ? 0 : advice.Confidence, reason);
+            return new AgentOpinion(name, AgentStance.Neutral, 0, $"Penche {(advice.Stance == AgentStance.Buy ? "achat" : "vente")} sans conviction ({advice.Confidence:P0}). {reason}");
+        return new AgentOpinion(name, advice.Stance, advice.Stance == AgentStance.Neutral ? 0 : advice.Confidence, reason);
     }
 
     private static string? Text(JsonElement root, string name) =>
