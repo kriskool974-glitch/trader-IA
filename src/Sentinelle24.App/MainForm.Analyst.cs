@@ -148,7 +148,9 @@ public sealed partial class MainForm
         if (!_council.Enabled || CaptureMode || _controlMode == ControlMode.Manual) return;
         if (DecisionPolicy.IsUsdcOnly(product)) return;
         var urgent = _currentPageIndex == QuickTradePageIndex && product.Equals(_quickProduct, StringComparison.OrdinalIgnoreCase);
-        var candidate = Math.Abs(hierarchy.FinalScore) >= 0.10 || _favoriteProducts.Contains(product);
+        // V2 : on ne demande plus d'avis pour chaque marché qui bouge (les files dépassaient 10 analyses et
+        // les avis arrivaient trop tard). Seulement : le marché affiché, BTC et ETH (agent trader) et les favoris.
+        var candidate = TrendHold.IsValidated(product) || _favoriteProducts.Contains(product);
         if (!urgent && !candidate) return;
         _council.Request(product, () => BuildAnalystBrief(product), urgent, DateTimeOffset.UtcNow);
     }

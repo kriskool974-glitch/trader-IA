@@ -565,6 +565,9 @@ public sealed class LlmAnalyst : IDisposable
 
     private readonly object _gate = new();
     private readonly Dictionary<string, LlmAdvice> _advice = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>File courte : au-delà, les avis arrivaient après leur validité (45 min) avec les quotas gratuits.</summary>
+    public const int MaximumQueue = 4;
+
     private readonly LinkedList<(string Product, Func<LlmMarketBrief?> Brief)> _queue = new();
     private readonly HashSet<string> _queued = new(StringComparer.OrdinalIgnoreCase);
     private ILlmBackend? _backend;
@@ -626,10 +629,10 @@ public sealed class LlmAnalyst : IDisposable
                 if (node is not null) { _queue.Remove(node); _queue.AddFirst(node.Value); }
                 return;
             }
-            if (_queue.Count >= 12 && !urgent) return;
+            if (_queue.Count >= MaximumQueue && !urgent) return;
             _queued.Add(product);
             if (urgent) _queue.AddFirst((product, brief)); else _queue.AddLast((product, brief));
-            while (_queue.Count > 12)
+            while (_queue.Count > MaximumQueue)
             {
                 _queued.Remove(_queue.Last!.Value.Product);
                 _queue.RemoveLast();
