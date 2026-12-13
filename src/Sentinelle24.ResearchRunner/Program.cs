@@ -80,6 +80,91 @@ if (args.Length > 0 && args[0] == "--agents")
     return;
 }
 
+if (args.Length > 0 && args[0] == "--v2")
+{
+    // V2 : validation walk-forward ancrée, hors échantillon, sur l'historique public Coinbase (bougies 1 h, 6 h, 1 j).
+    // Usage : --v2 <dossier> [--depuis AAAA-MM-JJ] [--jusqua AAAA-MM-JJ] [--apprentissage 0.4] [--tranches 5] BTC-EUR ETH-EUR XRP-EUR
+    var v2Out = args.Length > 1 ? Path.GetFullPath(args[1]) : Path.Combine(Environment.CurrentDirectory, "v2");
+    Directory.CreateDirectory(v2Out);
+    var rest = args.Skip(2).ToList();
+    DateTimeOffset ReadDate(string flag, DateTimeOffset fallback)
+    {
+        var at = rest.IndexOf(flag);
+        if (at < 0 || at + 1 >= rest.Count) return fallback;
+        var value = DateTimeOffset.ParseExact(rest[at + 1], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
+        rest.RemoveRange(at, 2);
+        return value;
+    }
+    var from = ReadDate("--depuis", new DateTimeOffset(2018, 1, 1, 0, 0, 0, TimeSpan.Zero));
+    var to = ReadDate("--jusqua", new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero));
+    double ReadNumber(string flag, double fallback)
+    {
+        var at = rest.IndexOf(flag);
+        if (at < 0 || at + 1 >= rest.Count) return fallback;
+        var value = double.Parse(rest[at + 1], CultureInfo.InvariantCulture);
+        rest.RemoveRange(at, 2);
+        return value;
+    }
+    var training = ReadNumber("--apprentissage", WalkForwardLab.DefaultInitialTrainingFraction);
+    var sliceCount = (int)ReadNumber("--tranches", WalkForwardLab.DefaultSlices);
+    var v2Symbols = rest.Count > 0 ? rest.ToArray() : new[] { "BTC-EUR", "ETH-EUR", "XRP-EUR" };
+    using var coinbase = new CoinbasePublicClient();
+    var v2Lines = new List<string>
+    {
+        $"Trader IA V2 - validation walk-forward ancrée (Coinbase {from:yyyy-MM-dd} → {to:yyyy-MM-dd}, calcul du {DateTime.UtcNow:yyyy-MM-dd HH:mm} UTC)",
+        $"Apprentissage initial {training:P0} de l'historique, puis {sliceCount} tranches jamais vues. " +
+        $"Frais comptant : achat {LabCosts.Taker.EntryRate:P2}, vente {LabCosts.Taker.ExitRate:P2}, glissement {LabCosts.Taker.SlippageRate:P2} par côté (aller-retour {LabCosts.Taker.RoundTrip:P2}).",
+        ""
+    };
+    var v2Results = new List<AnchoredWalkForwardResult>();
+    foreach (var symbol in v2Symbols)
+    {
+        foreach (var (timeframe, seconds) in new[] { ("1 h", 3600), ("6 h", 21600), ("1 j", 86400) })
+        {
+            var cache = Path.Combine(v2Out, $"{symbol}-{seconds}-{from:yyyyMMdd}-{to:yyyyMMdd}.json");
+            IReadOnlyList<Candle> candles;
+            try
+            {
+                if (File.Exists(cache))
+                    candles = JsonSerializer.Deserialize<double[][]>(await File.ReadAllTextAsync(cache))!
+                        .Select(r => new Candle((long)r[0], r[1], r[2], r[3], r[4], r[5])).ToList();
+                else
+                {
+                    candles = await coinbase.GetCandleHistoryAsync(symbol, seconds, from, to, CancellationToken.None);
+                    await File.WriteAllTextAsync(cache,
+                        JsonSerializer.Serialize(candles.Select(c => new[] { c.UnixTime, c.Low, c.High, c.Open, c.Close, c.Volume })));
+                }
+            }
+            catch (Exception exception) { Console.WriteLine($"{symbol} {timeframe}: données impossibles ({exception.Message})"); continue; }
+            // Un marché retiré puis recoté (XRP en 2021-2023) : on ne garde que la dernière période continue.
+            candles = WalkForwardLab.LastContiguousSegment(candles, Math.Max(7 * 86_400L, 10L * seconds));
+            var header = $"{symbol} {timeframe}: {candles.Count} bougies, {candles[0].UtcTime:yyyy-MM-dd} → {candles[^1].UtcTime:yyyy-MM-dd}";
+            Console.WriteLine(header);
+            v2Lines.Add(header);
+            foreach (var family in WalkForwardLab.DefaultFamilies)
+            {
+                foreach (var limit in new[] { false, true })
+                {
+                    if (limit && !family.Name.StartsWith("Détention", StringComparison.Ordinal) && !family.Name.StartsWith("Cassure", StringComparison.Ordinal)) continue;
+                    try
+                    {
+                        var result = WalkForwardLab.Validate(family, symbol, timeframe, candles, LabCosts.Taker, limit, training, sliceCount);
+                        v2Results.Add(result);
+                        v2Lines.Add(WalkForwardLab.Format(result));
+                    }
+                    catch (Exception exception) { v2Lines.Add($"{family.Name} {symbol} {timeframe}: {exception.Message}"); }
+                }
+            }
+            v2Lines.Add("");
+        }
+    }
+    var v2Name = $"v2-{training.ToString("0.##", CultureInfo.InvariantCulture)}-{sliceCount}";
+    await File.WriteAllLinesAsync(Path.Combine(v2Out, v2Name + ".txt"), v2Lines);
+    await File.WriteAllTextAsync(Path.Combine(v2Out, v2Name + ".json"), JsonSerializer.Serialize(v2Results, new JsonSerializerOptions { WriteIndented = true }));
+    v2Lines.ForEach(Console.WriteLine);
+    return;
+}
+
 if (args.Length > 0 && args[0] == "--labo")
 {
     // Laboratoire : stratégies simples + moteur GoldenEye sur 2 ans de bougies horaires Yahoo Finance.

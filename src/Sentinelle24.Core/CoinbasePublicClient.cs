@@ -193,6 +193,36 @@ public sealed class CoinbasePublicClient : IDisposable
         return candles.Values.OrderBy(candle => candle.UnixTime).TakeLast(candleCount).ToList();
     }
 
+    /// <summary>
+    /// Historique long (recherche hors ligne) : toutes les bougies publiques entre deux dates, par lots de 350.
+    /// Un lot vide (marché fermé ou pas encore coté) ne stoppe pas la lecture.
+    /// </summary>
+    public async Task<IReadOnlyList<Candle>> GetCandleHistoryAsync(
+        string product,
+        int granularitySeconds,
+        DateTimeOffset fromUtc,
+        DateTimeOffset toUtc,
+        CancellationToken token)
+    {
+        ThrowIfDisposed();
+        if (string.IsNullOrWhiteSpace(product)) throw new ArgumentException("Produit requis.", nameof(product));
+        if (granularitySeconds is not (60 or 300 or 900 or 1800 or 3600 or 7200 or 21600 or 86400))
+            throw new ArgumentOutOfRangeException(nameof(granularitySeconds));
+        if (toUtc <= fromUtc) throw new ArgumentOutOfRangeException(nameof(toUtc));
+        var candles = new Dictionary<long, Candle>();
+        for (var start = fromUtc.ToUnixTimeSeconds(); start < toUtc.ToUnixTimeSeconds(); start += 350L * granularitySeconds)
+        {
+            var end = Math.Min(start + 350L * granularitySeconds, toUtc.ToUnixTimeSeconds());
+            var url =
+                $"products/{Uri.EscapeDataString(product)}/candles" +
+                $"?start={start}&end={end}&granularity={GranularityName(granularitySeconds)}&limit=350";
+            using var document = await GetJsonDocumentAsync(url, token).ConfigureAwait(false);
+            foreach (var candle in ParseCandles(document.RootElement))
+                if (candle.UnixTime >= start && candle.UnixTime < end) candles[candle.UnixTime] = candle;
+        }
+        return candles.Values.OrderBy(candle => candle.UnixTime).ToList();
+    }
+
     internal static IReadOnlyDictionary<string, MarketQuote> ParseProducts(
         JsonElement root,
         DateTimeOffset receivedAt)
