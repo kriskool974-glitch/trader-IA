@@ -14,7 +14,13 @@ public enum LlmProvider
 {
     Aucun,
     Gemini,
-    Claude
+    Claude,
+    // Fournisseurs « compatibles OpenAI » (même format d'API /chat/completions), ajoutés en 3.0 multi-IA.
+    OpenAI,
+    Mistral,
+    Groq,
+    DeepSeek,
+    OpenRouter
 }
 
 /// <summary>Ce que l'agent analyste reçoit pour juger un marché (aucune donnée de compte réel).</summary>

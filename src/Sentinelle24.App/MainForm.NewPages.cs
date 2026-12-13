@@ -357,9 +357,9 @@ public sealed partial class MainForm
                 "de paires en euros : les autres viennent des paires USDC, converties en €, en analyse seulement).\n\n" +
                 "Portefeuilles, alertes et réglages sont sauvegardés sur ce PC. Aucune clé privée ni retrait possible.")), 2, 1);
 
-        // 7. Agent analyste IA (modèle de langage : Gemini gratuit ou Claude)
+        // 7. Agent analyste IA (modèle de langage : Gemini, Claude, ChatGPT, Mistral, Groq, DeepSeek, OpenRouter)
         Place(CardWithTitle("AGENT ANALYSTE IA", "Un vrai modèle d'IA donne un deuxième avis argumenté", BuildAnalystSettings()), 0, 2);
-        var help = CardWithTitle("CLÉ GRATUITE", "Comment obtenir une clé Gemini sans payer", BuildAnalystHelp());
+        var help = CardWithTitle("CLÉS IA", "Obtenir une clé (Gemini gratuit et autres IA)", BuildAnalystHelp());
         Place(help, 1, 2);
         if (_settingsTab == 2) grid.SetColumnSpan(help, 2);
 

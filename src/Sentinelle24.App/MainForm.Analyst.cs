@@ -4,7 +4,7 @@ using Sentinelle24.Core;
 namespace Sentinelle24.App;
 
 /// <summary>
-/// Agent analyste IA : un vrai modèle de langage (Google Gemini, gratuit, ou Claude) donne un deuxième avis
+/// Agent analyste IA : un vrai modèle de langage (Gemini, Claude, ChatGPT, Mistral, Groq, DeepSeek ou OpenRouter) donne un deuxième avis
 /// argumenté sur les marchés regardés et sur les meilleurs candidats. Conseil seulement, argent fictif.
 /// La clé est collée par l'utilisateur dans Paramètres, chiffrée par Windows (DPAPI), jamais affichée ni journalisée.
 /// </summary>
@@ -13,9 +13,7 @@ public sealed partial class MainForm
     private sealed record AnalystFileState(string? Provider, string? Model, int DailyLimit, bool PreferLite, string? UsageDay, int Used);
 
     private static readonly TimeSpan GeminiInterval = TimeSpan.FromMinutes(3);
-    private static readonly TimeSpan ClaudeInterval = TimeSpan.FromMinutes(1);
     private const int GeminiDefaultDailyLimit = 20;
-    private const int ClaudeDefaultDailyLimit = 100;
 
     private readonly LlmAnalyst _analyst = new(new LlmRateLimiter(GeminiInterval, GeminiDefaultDailyLimit));
     private LlmProvider _analystProvider = LlmProvider.Aucun;
@@ -74,14 +72,17 @@ public sealed partial class MainForm
 
     private void ApplyAnalystLimits(int dailyLimit)
     {
-        _analyst.Limiter.MinimumInterval = _analystProvider == LlmProvider.Claude ? ClaudeInterval : GeminiInterval;
-        _analyst.Limiter.DailyLimit = Math.Clamp(dailyLimit <= 0
-            ? _analystProvider == LlmProvider.Claude ? ClaudeDefaultDailyLimit : GeminiDefaultDailyLimit
-            : dailyLimit, 1, 1_000);
+        var info = LlmProviders.Get(_analystProvider);
+        _analyst.Limiter.MinimumInterval = info?.MinimumInterval ?? GeminiInterval;
+        _analyst.Limiter.DailyLimit = Math.Clamp(dailyLimit <= 0 ? info?.DefaultDailyLimit ?? GeminiDefaultDailyLimit : dailyLimit, 1, 1_000);
     }
 
-    private static ILlmBackend CreateAnalystBackend(LlmProvider provider, string key, string model) =>
-        provider == LlmProvider.Claude ? new ClaudeBackend(key, model) : new GeminiBackend(key, model);
+    private static ILlmBackend CreateAnalystBackend(LlmProvider provider, string key, string model) => provider switch
+    {
+        LlmProvider.Claude => new ClaudeBackend(key, model),
+        _ when LlmProviders.IsOpenAiCompatible(provider) => new OpenAiCompatibleBackend(provider, key, model),
+        _ => new GeminiBackend(key, model)
+    };
 
     // ---------------------------------------------------------------- vote dans le conseil
 
@@ -180,7 +181,7 @@ public sealed partial class MainForm
     private string AnalystStatusText()
     {
         if (!_analyst.Enabled) return "Analyste éteint : aucune clé enregistrée.";
-        return $"{(_analystProvider == LlmProvider.Claude ? "Claude" : "Gemini")} • {_analyst.Model} • " +
+        return $"{LlmProviders.Name(_analystProvider)} • {_analyst.Model} • " +
                $"{_analyst.Limiter.UsedToday}/{_analyst.Limiter.DailyLimit} avis aujourd'hui • {_analyst.Pending} en file\n{_analyst.LastStatus}";
     }
 
@@ -196,24 +197,29 @@ public sealed partial class MainForm
         column.Padding = new Padding(16, 8, 10, 8);
 
         var provider = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, BackColor = PanelColor2, ForeColor = Foreground, FlatStyle = FlatStyle.Flat };
-        provider.Items.AddRange(new object[] { "Aucun (analyste éteint)", "Google Gemini — gratuit", "Claude (Anthropic) — payant" });
-        provider.SelectedIndex = _analystProvider switch { LlmProvider.Gemini => 1, LlmProvider.Claude => 2, _ => 0 };
+        provider.Items.Add("Aucun (analyste éteint)");
+        foreach (var info in LlmProviders.All) provider.Items.Add(info.Label);
+        // Index 0 = éteint, puis l'ordre du catalogue.
+        LlmProvider ProviderAt(int index) => index >= 1 && index <= LlmProviders.All.Count ? LlmProviders.All[index - 1].Provider : LlmProvider.Aucun;
+        var currentIndex = LlmProviders.All.ToList().FindIndex(info => info.Provider == _analystProvider);
+        provider.SelectedIndex = currentIndex >= 0 ? currentIndex + 1 : 0;
 
         var model = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, BackColor = PanelColor2, ForeColor = Foreground, FlatStyle = FlatStyle.Flat };
         void FillModels()
         {
             model.Items.Clear();
-            if (provider.SelectedIndex == 2)
+            var selected = ProviderAt(provider.SelectedIndex);
+            if (selected == LlmProvider.Claude)
             {
                 foreach (var (_, label) in LlmAnalyst.ClaudeModels) model.Items.Add(label);
                 var index = LlmAnalyst.ClaudeModels.ToList().FindIndex(item => item.Id == _analystModel);
                 model.SelectedIndex = index >= 0 ? index : 0;
             }
-            else
+            else if (LlmProviders.Get(selected) is { } info)
             {
-                model.Items.Add("Flash — le plus compétent du gratuit");
-                model.Items.Add("Flash-Lite — plus d'avis gratuits par jour");
-                model.SelectedIndex = _analystPreferLite ? 1 : 0;
+                model.Items.Add(info.CompetentLabel);
+                if (info.EconomicalLabel != info.CompetentLabel) model.Items.Add(info.EconomicalLabel);
+                model.SelectedIndex = _analystPreferLite && model.Items.Count > 1 ? 1 : 0;
             }
             model.Enabled = provider.SelectedIndex != 0;
         }
@@ -256,7 +262,7 @@ public sealed partial class MainForm
         save.Click += async (_, _) =>
         {
             if (_analystTesting) return;
-            var chosen = provider.SelectedIndex switch { 1 => LlmProvider.Gemini, 2 => LlmProvider.Claude, _ => LlmProvider.Aucun };
+            var chosen = ProviderAt(provider.SelectedIndex);
             if (chosen == LlmProvider.Aucun)
             {
                 _analystProvider = LlmProvider.Aucun;
@@ -283,11 +289,11 @@ public sealed partial class MainForm
                 key.PlaceholderText = $"clé enregistrée ({LlmKeyStore.Mask(secret)})";
                 _analystProvider = chosen;
                 _analystModel = backend.Model;
-                _analystPreferLite = chosen == LlmProvider.Gemini && model.SelectedIndex == 1;
+                _analystPreferLite = chosen != LlmProvider.Claude && model.SelectedIndex == 1;
                 ApplyAnalystLimits((int)limit.Value);
                 _analyst.Configure(chosen, backend);
                 SaveAnalystState();
-                AppendJournal($"Agent analyste IA activé ({(chosen == LlmProvider.Claude ? "Claude" : "Gemini")}, {backend.Model}). Conseil seulement, argent fictif.");
+                AppendJournal($"Agent analyste IA activé ({LlmProviders.Name(chosen)}, {backend.Model}). Conseil seulement, argent fictif.");
                 _analystStatus.Text = "✓ Clé valide. " + detail + "\n" + AnalystStatusText();
             }
             catch (LlmCallException exception)
@@ -332,8 +338,8 @@ public sealed partial class MainForm
     }
 
     /// <summary>
-    /// Vérifie la clé. Gemini : liste les modèles de la clé (ne consomme pas le quota d'avis) et choisit un « flash ».
-    /// Claude : un très court message de test.
+    /// Vérifie la clé. Gemini et fournisseurs compatibles OpenAI : liste les modèles de la clé (ne consomme pas
+    /// le quota d'avis) et en choisit un. Claude : un très court message de test.
     /// </summary>
     private async Task<(ILlmBackend Backend, string Detail)> TestAnalystKeyAsync(LlmProvider provider, string key, int modelIndex)
     {
@@ -346,6 +352,14 @@ public sealed partial class MainForm
             var chosen = GeminiBackend.PickModel(models, preferLite: modelIndex == 1)
                          ?? throw new LlmCallException("Aucun modèle Gemini « flash » disponible avec cette clé.");
             return (new GeminiBackend(key, chosen), $"Modèle choisi : {chosen}.");
+        }
+        if (LlmProviders.IsOpenAiCompatible(provider))
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            var models = await OpenAiCompatibleBackend.ListModelsAsync(provider, key, http, timeout.Token);
+            var chosen = OpenAiCompatibleBackend.PickModel(provider, models, economical: modelIndex == 1)
+                         ?? throw new LlmCallException($"Aucun modèle de discussion {LlmProviders.Name(provider)} disponible avec cette clé.");
+            return (new OpenAiCompatibleBackend(provider, key, chosen), $"Modèle choisi : {chosen}.");
         }
         var model = LlmAnalyst.ClaudeModels[Math.Clamp(modelIndex, 0, LlmAnalyst.ClaudeModels.Count - 1)].Id;
         var backend = new ClaudeBackend(key, model);
@@ -373,6 +387,12 @@ public sealed partial class MainForm
         "s'arrête au plafond du jour (20 par défaut). Il analyse d'abord le marché ouvert en Mode rapide, puis " +
         "les meilleurs candidats. Il ne reçoit que des prix, des titres d'actualité et l'avis des agents, " +
         "jamais tes comptes. Avec l'offre gratuite, Google peut utiliser ces échanges pour améliorer ses produits.\n\n" +
-        "Claude (console.anthropic.com) : payant à l'usage, plus de quotas.\n" +
+        "Autres IA (une seule active à la fois, même bouton « Enregistrer et tester ») :\n" +
+        "• Mistral AI (console.mistral.ai) : offre gratuite « Experiment », IA française.\n" +
+        "• Groq (console.groq.com) : gratuit, très rapide (modèles Llama et autres).\n" +
+        "• OpenRouter (openrouter.ai) : gratuit avec les modèles « :free », quotas bas.\n" +
+        "• ChatGPT (platform.openai.com), DeepSeek (platform.deepseek.com) : payants à l'usage.\n" +
+        "• Claude (console.anthropic.com) : payant à l'usage, plus de quotas.\n" +
+        "Les offres gratuites peuvent utiliser tes échanges pour entraîner leurs modèles.\n" +
         "L'analyste conseille seulement : aucun ordre réel, argent fictif.");
 }

@@ -2496,6 +2496,98 @@ catch (Exception exception)
         "Conseil IA : un avis net dès 15 % donne VENTE ou ACHAT au lieu d'ATTENDRE");
 }
 
+// --- 3.0 multi-IA : ChatGPT, Mistral, Groq, DeepSeek et OpenRouter en plus de Gemini et Claude ---
+{
+    Check(LlmProviders.All.Select(info => info.Provider).Distinct().Count() == LlmProviders.All.Count &&
+          LlmProviders.All.Count == 7 && LlmProviders.Get(LlmProvider.Aucun) is null &&
+          LlmProviders.All.All(info => info.DefaultDailyLimit > 0 && info.MinimumInterval >= TimeSpan.FromMinutes(1)) &&
+          LlmProviders.All.Where(info => LlmProviders.IsOpenAiCompatible(info.Provider))
+              .All(info => OpenAiCompatibleBackend.BaseUrl(info.Provider).StartsWith("https://", StringComparison.Ordinal)) &&
+          !LlmProviders.IsOpenAiCompatible(LlmProvider.Gemini) && !LlmProviders.IsOpenAiCompatible(LlmProvider.Claude) &&
+          Enum.TryParse<LlmProvider>("Claude", out var savedClaude30) && savedClaude30 == LlmProvider.Claude,
+        "Multi-IA : 7 fournisseurs, adresses HTTPS, anciens réglages Gemini/Claude toujours lus");
+
+    var openAiModels30 = OpenAiCompatibleBackend.ParseModelList(
+        "{\"data\":[{\"id\":\"gpt-4.1\"},{\"id\":\"gpt-4.1-mini\"},{\"id\":\"gpt-5\"},{\"id\":\"gpt-5-mini\"},{\"id\":\"gpt-5-nano\"}," +
+        "{\"id\":\"gpt-5-2025-08-07\"},{\"id\":\"gpt-4o-realtime-preview\"},{\"id\":\"gpt-4o-audio-preview\"},{\"id\":\"text-embedding-3-large\"}," +
+        "{\"id\":\"gpt-image-1\"},{\"id\":\"whisper-1\"},{\"id\":\"gpt-5\"}]}");
+    Check(openAiModels30.Count == 11 &&
+          OpenAiCompatibleBackend.PickModel(LlmProvider.OpenAI, openAiModels30) == "gpt-5" &&
+          OpenAiCompatibleBackend.PickModel(LlmProvider.OpenAI, openAiModels30, economical: true) == "gpt-5-mini" &&
+          OpenAiCompatibleBackend.PickModel(LlmProvider.OpenAI, new[] { "whisper-1", "text-embedding-3-small" }) is null,
+        "Multi-IA : choisit un modèle ChatGPT de discussion (pas audio, image, embedding ni version datée)");
+
+    var mistral30 = new[] { "mistral-large-latest", "mistral-small-latest", "codestral-latest", "mistral-embed", "pixtral-large-latest" };
+    var groq30 = new[] { "llama-3.3-70b-versatile", "llama-3.1-8b-instant", "whisper-large-v3", "llama-guard-4-12b" };
+    var router30 = new[] { "meta-llama/llama-3.3-70b-instruct:free", "mistralai/mistral-7b-instruct:free", "openai/gpt-5", "qwen/qwen3-235b-a22b" };
+    Check(OpenAiCompatibleBackend.PickModel(LlmProvider.Mistral, mistral30) == "mistral-large-latest" &&
+          OpenAiCompatibleBackend.PickModel(LlmProvider.Mistral, mistral30, economical: true) == "mistral-small-latest" &&
+          OpenAiCompatibleBackend.PickModel(LlmProvider.Groq, groq30) == "llama-3.3-70b-versatile" &&
+          OpenAiCompatibleBackend.PickModel(LlmProvider.Groq, groq30, economical: true) == "llama-3.1-8b-instant" &&
+          OpenAiCompatibleBackend.PickModel(LlmProvider.DeepSeek, new[] { "deepseek-reasoner", "deepseek-chat" }) == "deepseek-chat" &&
+          OpenAiCompatibleBackend.PickModel(LlmProvider.OpenRouter, router30) == "meta-llama/llama-3.3-70b-instruct:free" &&
+          OpenAiCompatibleBackend.PickModel(LlmProvider.OpenRouter, router30, economical: true) == "mistralai/mistral-7b-instruct:free" &&
+          OpenAiCompatibleBackend.PickModel(LlmProvider.OpenRouter, new[] { "openai/gpt-5" }) is null,
+        "Multi-IA : choix du modèle Mistral, Groq, DeepSeek et OpenRouter (seulement les modèles gratuits « :free »)");
+
+    using (var openAiBody30 = JsonDocument.Parse(OpenAiCompatibleBackend.BuildRequestBody(LlmProvider.OpenAI, "gpt-5", "sys", "user")))
+    using (var groqBody30 = JsonDocument.Parse(OpenAiCompatibleBackend.BuildRequestBody(LlmProvider.Groq, "llama", "sys", "user")))
+    using (var routerBody30 = JsonDocument.Parse(OpenAiCompatibleBackend.BuildRequestBody(LlmProvider.OpenRouter, "x:free", "sys", "user")))
+    {
+        var openAi30 = openAiBody30.RootElement;
+        var groq30Root = groqBody30.RootElement;
+        Check(openAi30.GetProperty("messages").GetArrayLength() == 2 &&
+              openAi30.GetProperty("messages")[0].GetProperty("role").GetString() == "system" &&
+              openAi30.TryGetProperty("max_completion_tokens", out _) && !openAi30.TryGetProperty("temperature", out _) &&
+              groq30Root.TryGetProperty("max_tokens", out _) && groq30Root.TryGetProperty("temperature", out _) &&
+              groq30Root.GetProperty("response_format").GetProperty("type").GetString() == "json_object" &&
+              !routerBody30.RootElement.TryGetProperty("response_format", out _),
+            "Multi-IA : requête adaptée à chaque fournisseur (raisonnement OpenAI, mode JSON)");
+    }
+
+    var reply30 = OpenAiCompatibleBackend.ParseAnswer(LlmProvider.Mistral,
+        "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"avis\\\":\\\"ACHAT\\\",\\\"confiance\\\":0.7}\"}}]}");
+    var chunks30 = OpenAiCompatibleBackend.ParseAnswer(LlmProvider.Mistral,
+        "{\"choices\":[{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"avis\\\":\"},{\"type\":\"text\",\"text\":\"\\\"VENTE\\\"}\"}]}}]}");
+    Check(LlmAnalystPrompt.Parse("BTC-EUR", reply30, DateTimeOffset.UtcNow, "m")?.Stance == AgentStance.Buy &&
+          LlmAnalystPrompt.Parse("BTC-EUR", chunks30, DateTimeOffset.UtcNow, "m")?.Stance == AgentStance.Sell,
+        "Multi-IA : lit la réponse au format OpenAI (texte simple ou en morceaux)");
+
+    bool ThrowsLlm30(Action action, Func<LlmCallException, bool> expected)
+    {
+        try { action(); return false; }
+        catch (LlmCallException exception) { return expected(exception); }
+    }
+    Check(ThrowsLlm30(() => OpenAiCompatibleBackend.ParseAnswer(LlmProvider.Groq, "{\"choices\":[]}"), _ => true) &&
+          ThrowsLlm30(() => OpenAiCompatibleBackend.ParseAnswer(LlmProvider.OpenAI,
+              "{\"choices\":[{\"finish_reason\":\"content_filter\",\"message\":{\"content\":null}}]}"), e => e.Message.Contains("refusé")) &&
+          ThrowsLlm30(() => OpenAiCompatibleBackend.ThrowForStatus(LlmProvider.Groq, HttpStatusCode.TooManyRequests), e => e.Quota) &&
+          ThrowsLlm30(() => OpenAiCompatibleBackend.ThrowForStatus(LlmProvider.DeepSeek, HttpStatusCode.PaymentRequired), e => e.Quota) &&
+          ThrowsLlm30(() => OpenAiCompatibleBackend.ThrowForStatus(LlmProvider.Mistral, HttpStatusCode.Unauthorized),
+              e => e.BadKey && e.Message.Contains("console.mistral.ai")),
+        "Multi-IA : quota, crédit épuisé et clé refusée mettent l'analyste en pause avec un message clair");
+
+    var stub30 = new StubHandler(HttpStatusCode.OK,
+        "{\"choices\":[{\"message\":{\"content\":\"{\\\"avis\\\":\\\"ATTENDRE\\\"}\"}}]}");
+    using (var backend30 = new OpenAiCompatibleBackend(LlmProvider.Groq, " gsk_secret1234 ", "llama-3.3-70b-versatile", new HttpClient(stub30)))
+    {
+        var answer30 = backend30.CompleteAsync("sys", "user", CancellationToken.None).GetAwaiter().GetResult();
+        Check(answer30.Contains("ATTENDRE") && stub30.LastPath == "/openai/v1/chat/completions" &&
+              stub30.LastAuthorization == "Bearer gsk_secret1234",
+            "Multi-IA : appel Groq sur la bonne adresse, clé seulement dans l'en-tête Authorization");
+    }
+    var stubModels30 = new StubHandler(HttpStatusCode.OK, "{\"data\":[{\"id\":\"mistral-small-latest\"}]}");
+    using (var http30 = new HttpClient(stubModels30))
+    {
+        var listed30 = OpenAiCompatibleBackend.ListModelsAsync(LlmProvider.Mistral, "k", http30, CancellationToken.None).GetAwaiter().GetResult();
+        Check(listed30.SequenceEqual(new[] { "mistral-small-latest" }) && stubModels30.LastPath == "/v1/models" &&
+              OpenAiCompatibleBackend.PickModel(LlmProvider.Mistral, listed30) == "mistral-small-latest",
+            "Multi-IA : test de clé par la liste des modèles (aucun avis consommé), repli sur le modèle disponible");
+    }
+    CheckThrows<ArgumentException>(() => new OpenAiCompatibleBackend(LlmProvider.Gemini, "k", "m").Dispose(),
+        "Multi-IA : Gemini et Claude gardent leur propre branchement");
+}
+
 // --- v2.9 : agent analyste IA (Gemini gratuit ou Claude) et agents de calcul renforcés ---
 {
     var at29 = new DateTimeOffset(2026, 12, 12, 15, 0, 0, TimeSpan.Zero);
