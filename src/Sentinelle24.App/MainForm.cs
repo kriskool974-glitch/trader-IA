@@ -565,7 +565,7 @@ public sealed partial class MainForm : Form
         if (IsDisposed || WindowState == FormWindowState.Minimized) return;
         try
         {
-            ShowPage(_currentPageIndex);
+            // Sans reconstruire la page : les saisies en cours (mise, stop, objectif, réglages) sont gardées.
             void Relayout(Control control)
             {
                 foreach (Control child in control.Controls) Relayout(child);
