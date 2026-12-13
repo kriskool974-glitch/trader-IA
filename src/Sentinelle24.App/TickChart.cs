@@ -74,8 +74,17 @@ public sealed class TickChart : Control
         _candles.Clear();
         // En direct (1 min, 5 min) avec des bougies de 1 min (marché fermé) : les dernières minutes seulement.
         _candles.AddRange(_period.Live
+#if NEWUI
+            // Bougies de 1 min sur la durée affichée (1 ou 5 min), minutes sans échange comblées.
+            ? EndsAtLastCandle
+                ? candles.Where(candle => candle.Close > 0).OrderBy(candle => candle.UnixTime)
+                    .TakeLast(Math.Max(2, (int)Math.Round(_period.Span.TotalMinutes)))
+                : ChartPeriods.FillGaps(candles, _period with { Bucket = TimeSpan.FromMinutes(1), Live = false },
+                    DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+#else
             ? candles.Where(candle => candle.Close > 0).OrderBy(candle => candle.UnixTime)
                 .TakeLast(Math.Max(2, (int)Math.Round(_period.Span.TotalMinutes)))
+#endif
 #if NEWUI
             // Une bougie par case de temps jusqu'à maintenant : plus de trous ni de bougie géante.
             // (crypto 24/7 seulement : les nuits et week-ends des bourses ne sont pas remplis).
@@ -191,6 +200,9 @@ public sealed class TickChart : Control
                 if (before is not null) points.Insert(0, (start, before.Close));
             }
         }
+        // Plus de cours reçu depuis un moment : la courbe est prolongée au dernier cours jusqu'à maintenant.
+        if (points.Count > 0 && DateTimeOffset.UtcNow - points[^1].At > _period.Bucket + TimeSpan.FromSeconds(2))
+            points.Add((DateTimeOffset.UtcNow, points[^1].Price));
 #endif
         if (points.Count < 2)
         {
@@ -349,7 +361,11 @@ public sealed class TickChart : Control
         }
         // Dernière bougie d'un autre jour (marché fermé, week-end) : on le dit clairement, avec la date.
         var lastLocal = _candles[^1].UtcTime.ToLocalTime();
+#if NEWUI
+        var header = $"Durée affichée : {_period.Label}  •  bougies de {(_period.Live ? "1 min" : _period.BucketText)}";
+#else
         var header = $"Durée affichée : {_period.Label}  •  bougies de {_period.BucketText}";
+#endif
         var old = lastLocal.Date != DateTime.Now.Date;
         if (old)
             header += "  •  " + (string.IsNullOrWhiteSpace(ClosedNote) ? "" : ClosedNote + " : ") +

@@ -2470,6 +2470,10 @@ catch (Exception exception)
     Check(v30Filled.Count == 15 && v30Filled[^1].UnixTime == v30End && v30Filled.All(candle => candle.Close == 2) &&
           v30Filled.Zip(v30Filled.Skip(1)).All(pair => pair.Second.UnixTime - pair.First.UnixTime == 60),
         "Graphique 15 min d'une petite crypto : 15 bougies jusqu'à maintenant, minutes sans échange au dernier cours");
+    var v30Young = Enumerable.Range(0, 60).Select(index => new Candle(1_765_411_200L + index * 86400L, 1, 1, 1, 1, 1)).ToList();
+    var v30YoungYear = ChartPeriods.FillGaps(v30Young, ChartPeriods.Find("1 an"), v30Young[^1].UnixTime);
+    Check(v30YoungYear.Count == 60 && v30YoungYear[0].UnixTime == v30Young[0].UnixTime,
+        "Graphique 1 an d'une crypto cotée depuis 2 mois : commence à sa première bougie, sans ligne plate inventée");
     using var v28Yahoo = JsonDocument.Parse("{\"chart\":{\"result\":[{\"meta\":{\"currency\":\"USD\"},\"timestamp\":[1,2,3]," +
         "\"indicators\":{\"quote\":[{\"open\":[10,11,null],\"high\":[12,13,null],\"low\":[9,10,null],\"close\":[11,12,null],\"volume\":[5,6,null]}]}}]}}");
     var (v28Currency, v28Candles) = ChartPeriods.ParseYahooCandles(v28Yahoo.RootElement);

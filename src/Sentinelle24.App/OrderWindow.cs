@@ -1,4 +1,4 @@
-#if NEWUI
+﻿#if NEWUI
 using System.Drawing.Drawing2D;
 using System.Globalization;
 using Sentinelle24.Core;
@@ -229,7 +229,9 @@ internal sealed class OrderWindow : Form
     {
         >= 1000 => value.ToString("N2", CultureInfo.CurrentCulture),
         >= 1 => value.ToString("N4", CultureInfo.CurrentCulture),
-        _ => value.ToString("0.000000", CultureInfo.CurrentCulture)
+        >= 0.01 => value.ToString("0.000000", CultureInfo.CurrentCulture),
+        // SHIB et autres prix minuscules : entrée, stop et objectif restent distincts (4 chiffres significatifs).
+        _ => MarketListControl.FormatPrice(value)
     };
 
     private static NumericUpDown Number(decimal min, decimal max, int decimals) => new()

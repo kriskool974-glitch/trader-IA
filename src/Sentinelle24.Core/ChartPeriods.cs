@@ -74,6 +74,9 @@ public static class ChartPeriods
         lastBucket -= lastBucket % bucket;
         var slots = (int)Math.Max(2, Math.Min(2000, period.Span.TotalSeconds / bucket));
         var firstBucket = lastBucket - (slots - 1) * bucket;
+        // Marché plus jeune que la fenêtre : on commence à sa première bougie, sans ligne plate inventée avant.
+        var firstKnown = ordered[0].UnixTime - ordered[0].UnixTime % bucket;
+        if (firstKnown > firstBucket) firstBucket = Math.Min(firstKnown, lastBucket - bucket);
         var byTime = new Dictionary<long, Candle>();
         foreach (var candle in ordered) byTime[candle.UnixTime - candle.UnixTime % bucket] = candle;
         // Dernier cours connu avant la fenêtre ; sinon la première bougie de la fenêtre.
