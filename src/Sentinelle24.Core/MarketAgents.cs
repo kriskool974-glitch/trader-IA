@@ -653,7 +653,7 @@ public static class AgentTrader
         };
         var crypto = !TraditionalMarkets.TryGet(product, out _);
         var nextTrigger = crypto
-            ? "achat quand la clôture 6 h repasse au-dessus de sa moyenne (BTC, ETH)"
+            ? "achat si clôture 6 h > moyenne"
             : "entrée quand la tendance de fond est nette (journalier)";
         var existing = book.Positions.FirstOrDefault(position =>
             position.Product.Equals(product, StringComparison.OrdinalIgnoreCase));
