@@ -1,4 +1,4 @@
-namespace Sentinelle24.App;
+﻿namespace Sentinelle24.App;
 
 /// <summary>
 /// Textes entiers, sans « … » ni barre de défilement : quand un texte ne tient pas dans son
@@ -25,6 +25,18 @@ internal static class TextFit
         }
     }
 
+    /// <summary>Réajuste toutes les étiquettes suivies sous un contrôle (après une remise en page complète).</summary>
+    public static void RefitAll(Control root)
+    {
+        foreach (Control child in root.Controls)
+        {
+            if (child is Label label && States.TryGetValue(label, out var state)) Fit(label, state);
+            if (child.HasChildren) RefitAll(child);
+        }
+    }
+
+    private static readonly Dictionary<Label, State> States = new();
+
     public static void Attach(Label label)
     {
         if (label.IsDisposed || Attached.Contains(label)) return;
@@ -39,7 +51,12 @@ internal static class TextFit
         void Refit(object? sender, EventArgs e) => Fit(label, state);
         label.TextChanged += Refit;
         label.SizeChanged += Refit;
-        label.Disposed += (_, _) => Attached.Remove(label);
+        States[label] = state;
+        label.Disposed += (_, _) =>
+        {
+            Attached.Remove(label);
+            States.Remove(label);
+        };
         Fit(label, state);
     }
 

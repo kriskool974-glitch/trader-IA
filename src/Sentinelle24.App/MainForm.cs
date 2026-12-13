@@ -1,4 +1,4 @@
-using Sentinelle24.Core;
+﻿using Sentinelle24.Core;
 
 namespace Sentinelle24.App;
 
@@ -539,6 +539,46 @@ public sealed partial class MainForm : Form
         _candleCount.Enabled = !busy;
         _scanProducts.Enabled = !busy;
         _analyse.Text = busy ? "Analyse en cours…" : "Démarrer l'analyse";
+    }
+
+    // Fenêtre lancée réduite (ou changement d'écran / d'échelle) : la mise en page faite à taille minuscule
+    // restait figée au retour (textes « Cons… », chiffres rognés). On la refait en entier à la restauration.
+    private FormWindowState _lastSeenWindowState = FormWindowState.Normal;
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        var wasMinimized = _lastSeenWindowState == FormWindowState.Minimized;
+        _lastSeenWindowState = WindowState;
+        if (wasMinimized && WindowState != FormWindowState.Minimized && IsHandleCreated)
+            BeginInvoke(RefreshWholeLayout);
+    }
+
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e);
+        if (IsHandleCreated) BeginInvoke(RefreshWholeLayout);
+    }
+
+    private void RefreshWholeLayout()
+    {
+        if (IsDisposed || WindowState == FormWindowState.Minimized) return;
+        try
+        {
+            ShowPage(_currentPageIndex);
+            void Relayout(Control control)
+            {
+                foreach (Control child in control.Controls) Relayout(child);
+                control.PerformLayout();
+            }
+            Relayout(this);
+            TextFit.RefitAll(this);
+            Invalidate(true);
+        }
+        catch (Exception exception)
+        {
+            AppLog.Write(exception, "Remise en page après restauration de la fenêtre");
+        }
     }
 
     private void ToggleFullScreen()
