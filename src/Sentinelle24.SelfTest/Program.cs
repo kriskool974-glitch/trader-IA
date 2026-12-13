@@ -901,10 +901,10 @@ using (var coinbaseConsensus = JsonDocument.Parse(
 
     var newsNow = new DateTimeOffset(2026, 12, 11, 18, 0, 0, TimeSpan.Zero);
     const string rss = "<?xml version=\"1.0\"?><rss><channel>" +
-                       "<item><title>Le bitcoin bondit après la Fed - Les Echos</title><link>https://example.com/a</link><pubDate>Thu, 11 Dec 2026 17:00:00 GMT</pubDate></item>" +
-                       "<item><title>Bitcoin : nouveau record historique</title><link>https://example.com/b</link><pubDate>Thu, 11 Dec 2026 16:00:00 GMT</pubDate><source>Boursier</source></item>" +
-                       "<item><title>Le pétrole chute, l'OPEP inquiète</title><link>https://example.com/c</link><pubDate>Thu, 11 Dec 2026 15:00:00 GMT</pubDate></item>" +
-                       "<item><title>Travaux : le sol se dérobe sous un immeuble</title><link>https://example.com/d</link><pubDate>Thu, 11 Dec 2026 15:00:00 GMT</pubDate></item>" +
+                       "<item><title>Le bitcoin bondit après la Fed - Les Echos</title><link>https://example.com/a</link><pubDate>Fri, 11 Dec 2026 17:00:00 GMT</pubDate></item>" +
+                       "<item><title>Bitcoin : nouveau record historique</title><link>https://example.com/b</link><pubDate>Fri, 11 Dec 2026 16:00:00 GMT</pubDate><source>Boursier</source></item>" +
+                       "<item><title>Le pétrole chute, l'OPEP inquiète</title><link>https://example.com/c</link><pubDate>Fri, 11 Dec 2026 15:00:00 GMT</pubDate></item>" +
+                       "<item><title>Travaux : le sol se dérobe sous un immeuble</title><link>https://example.com/d</link><pubDate>Fri, 11 Dec 2026 15:00:00 GMT</pubDate></item>" +
                        "</channel></rss>";
     var parsed = NewsFeeds.Parse(rss, "Test");
     Check(parsed.Count == 4 && parsed[0].Title == "Le bitcoin bondit après la Fed" && parsed[0].Source == "Les Echos" &&
