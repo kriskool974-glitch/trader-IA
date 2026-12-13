@@ -207,7 +207,7 @@ public sealed partial class MainForm
         page.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
         page.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var tabs = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = Background, Padding = new Padding(0, 4, 0, 8) };
-        foreach (var (index, label) in new[] { (0, "Ordres, agents et sécurité"), (1, "Pilote, téléphone et données"), (2, "✦ Agent analyste IA (clé gratuite)") })
+        foreach (var (index, label) in new[] { (0, "Ordres, agents et sécurité"), (1, "Pilote, téléphone et données"), (2, "✦ Conseil multi-IA (IA gratuites)") })
         {
             var tab = CreateButton(label, _settingsTab == index);
             tab.Height = 38;
@@ -357,11 +357,11 @@ public sealed partial class MainForm
                 "de paires en euros : les autres viennent des paires USDC, converties en €, en analyse seulement).\n\n" +
                 "Portefeuilles, alertes et réglages sont sauvegardés sur ce PC. Aucune clé privée ni retrait possible.")), 2, 1);
 
-        // 7. Agent analyste IA (modèle de langage : Gemini gratuit ou Claude)
-        Place(CardWithTitle("AGENT ANALYSTE IA", "Un vrai modèle d'IA donne un deuxième avis argumenté", BuildAnalystSettings()), 0, 2);
-        var help = CardWithTitle("CLÉ GRATUITE", "Comment obtenir une clé Gemini sans payer", BuildAnalystHelp());
-        Place(help, 1, 2);
-        if (_settingsTab == 2) grid.SetColumnSpan(help, 2);
+        // 7. Conseil multi-IA (Trader AI V2) : une ligne par IA (Gemini, Mistral, Groq, Ollama gratuits ; Claude payant)
+        var council = CardWithTitle("CONSEIL MULTI-IA", "Plusieurs IA donnent leur avis puis votent — une seule voix parmi les agents", BuildAnalystSettings());
+        Place(council, 0, 2);
+        if (_settingsTab == 2) grid.SetColumnSpan(council, 2);
+        Place(CardWithTitle("IA GRATUITES", "Obtenir chaque clé sans payer, installer Ollama", BuildAnalystHelp()), 2, 2);
 
         return page;
     }

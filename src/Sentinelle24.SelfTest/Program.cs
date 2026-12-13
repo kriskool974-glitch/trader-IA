@@ -2587,6 +2587,7 @@ catch (Exception exception)
 
 // --- Trader AI V2 multi AI : conseil de plusieurs IA (Gemini, Mistral, Groq, Ollama) ---
 MultiAiCouncilTests.Run(Check);
+CouncilStoreTests.Run(Check);
 
 if (failures.Count > 0)
 {

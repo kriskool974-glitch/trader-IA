@@ -592,7 +592,7 @@ public sealed partial class MainForm : Form
         {
             _quoteTimer.Dispose();
             _analysisTimer.Dispose();
-            _analyst.Dispose();
+            _council.Dispose();
             _lifetimeCts.Cancel();
             _lifetimeCts.Dispose();
             _quoteRefreshGate.Dispose();

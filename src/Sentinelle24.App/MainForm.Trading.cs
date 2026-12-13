@@ -792,6 +792,8 @@ public sealed partial class MainForm
         };
         agentsHost.Controls.Add(new PagedHost(_quickAgentCards, _quickAgentCards.ItemHeight));
         agentsHost.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 8, BackColor = Background });
+        agentsHost.Controls.Add(BuildQuickCouncilPanel());
+        agentsHost.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 8, BackColor = Background });
         agentsHost.Controls.Add(_quickMarketSheet);
         agentsHost.Controls.Add(_quickAgentSummary);
         middle.Controls.Add(agentsHost, 1, 0);
@@ -1335,6 +1337,7 @@ public sealed partial class MainForm
             // Contrôle manuel : aucun avis des agents, vous décidez seul.
             _quickAgentCards.SetCards(Array.Empty<CardListControl.Card>());
             UpdateQuickMarketSheet();
+            UpdateQuickCouncil();
             if (_quickAgentSummary is not null)
             {
                 _quickAgentSummary.Text = "✋ Contrôle manuel : les agents IA restent en retrait. " +
@@ -1346,6 +1349,7 @@ public sealed partial class MainForm
         var verdict = EvaluateAgents(_quickProduct);
         _quickAgentCards.SetCards(AgentCards(verdict));
         UpdateQuickMarketSheet();
+        UpdateQuickCouncil();
         if (_quickAgentSummary is not null)
         {
             _quickAgentSummary.Text = "🤖 " + verdict.Summary;
