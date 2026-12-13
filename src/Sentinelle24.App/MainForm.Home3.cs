@@ -30,9 +30,9 @@ public sealed partial class MainForm
         var body = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, BackColor = Background, Padding = new Padding(0, 0, 0, 24) };
         // Le guide en 4 étapes reste dans Aide (« Revoir le guide ») : l'accueil garde la place pour les positions.
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 176));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 184));
         body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 246));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 240));
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
 
         // 1 et 2 : l'argent, puis les portefeuilles.

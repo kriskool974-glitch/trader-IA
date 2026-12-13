@@ -122,7 +122,8 @@ public sealed class CardListControl : Control
                     new Rectangle(textLeft + 1, top + 38, Math.Max(20, rect.Right - 16 - captionWidth - textLeft), 22),
                     card.SubtitleColor, ellipsis);
             if (captionWidth > 0)
-                TextRenderer.DrawText(g, card.Caption, _captionFont, new Rectangle(rect.Right - captionWidth - 16, top + 42, captionWidth, 18),
+                // Légende trop longue : police réduite, jamais coupée par la gauche.
+                TextFit.DrawLine(g, card.Caption, _captionFont, new Rectangle(rect.Right - captionWidth - 16, top + 42, captionWidth, 18),
                     MutedColor, TextFormatFlags.Right);
         }
     }

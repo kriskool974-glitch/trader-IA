@@ -449,6 +449,22 @@ public sealed partial class MainForm
 
         _pageHost.SuspendLayout();
         _pageHost.Controls.Clear();
+        void FixRows(Control parent)
+        {
+            // Tableau d'une seule ligne sans hauteur donnée : la ligne prenait la hauteur « naturelle » des boutons
+            // (plus grande à 125 %) et débordait de sa place → bas de page rogné. Elle prend maintenant la place donnée.
+            foreach (Control child in parent.Controls)
+            {
+                if (child is TableLayoutPanel table && table.Dock == DockStyle.Fill && table.RowStyles.Count == 0 && table.RowCount <= 1 &&
+                    table.Controls.Count <= Math.Max(1, table.ColumnCount) &&
+                    table.Controls.Cast<Control>().All(control => table.GetRow(control) <= 0))
+                {
+                    table.RowCount = 1;
+                    table.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+                }
+                if (child.HasChildren) FixRows(child);
+            }
+        }
         Control page;
         try
         {
@@ -491,6 +507,7 @@ public sealed partial class MainForm
                 "Détail : " + exception.Message);
         }
         page.Dock = DockStyle.Fill;
+        FixRows(page);
         _pageHost.Controls.Add(page);
         _pageHost.ResumeLayout(true);
         UpdateFeaturePanels();

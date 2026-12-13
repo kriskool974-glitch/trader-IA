@@ -14,10 +14,10 @@
     <RootNamespace>Sentinelle24.App</RootNamespace>
     <DefineConstants>$(DefineConstants);NEWUI</DefineConstants>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <Version>3.0.6</Version>
-    <AssemblyVersion>3.0.6.0</AssemblyVersion>
-    <FileVersion>3.0.6.0</FileVersion>
-    <InformationalVersion>3.0.6-trader-ia-3</InformationalVersion>
+    <Version>3.0.7</Version>
+    <AssemblyVersion>3.0.7.0</AssemblyVersion>
+    <FileVersion>3.0.7.0</FileVersion>
+    <InformationalVersion>3.0.7-trader-ia-3</InformationalVersion>
     <Product>Trader IA 3</Product>
     <Description>Trader IA 3 : nouvelle interface (portefeuilles d'abord, avis des IA), argent fictif. Les ordres réels restent verrouillés.</Description>
     <Authors>Christophe B.</Authors>

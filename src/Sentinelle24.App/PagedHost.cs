@@ -1,4 +1,4 @@
-namespace Sentinelle24.App;
+﻿namespace Sentinelle24.App;
 
 /// <summary>
 /// Remplace les barres de défilement : la liste est montrée page par page, avec juste assez de lignes
@@ -111,7 +111,8 @@ public sealed class PagedHost : Panel
             _bar.Visible = paged;
             // Jamais par-dessus la barre de pages, même quand la place manque.
             _window.Height = paged
-                ? Math.Min(perPage * _rowHeight + Math.Min(_padding, 4), Math.Max(0, ClientSize.Height - _bar.Height))
+                // Exactement les lignes de la page : pas de bout de la ligne suivante en bas.
+                ? Math.Min(perPage * _rowHeight, Math.Max(0, ClientSize.Height - _bar.Height))
                 : Math.Max(0, ClientSize.Height);
             if (_content.Width != _window.ClientSize.Width) _content.Width = _window.ClientSize.Width;
             _content.Top = -_page * perPage * _rowHeight;

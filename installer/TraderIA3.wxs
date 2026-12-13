@@ -5,7 +5,7 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="Trader IA 3"
            Manufacturer="Christophe B."
-           Version="3.0.6"
+           Version="3.0.7"
            UpgradeCode="5EA151E2-72A6-411F-AD7E-5B1715CDE993"
            Scope="perUser"
            Language="1036"
