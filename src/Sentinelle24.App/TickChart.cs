@@ -62,6 +62,8 @@ public sealed class TickChart : Control
     public bool Loading { get; set; }
     /// <summary>Texte montré pendant le chargement (ex. pause demandée par Coinbase).</summary>
     public string? LoadingText { get; set; }
+    /// <summary>Texte quand rien n'est arrivé (erreur), à la place de « pas assez d'historique ».</summary>
+    public string? EmptyText { get; set; }
     /// <summary>Marché traditionnel : la fenêtre finit à la dernière bougie, pas à maintenant.</summary>
     public bool EndsAtLastCandle { get; set; }
     public int CandleCount => _candles.Count;
@@ -84,6 +86,7 @@ public sealed class TickChart : Control
 #endif
         Loading = false;
         LoadingText = null;
+        EmptyText = null;
         Invalidate();
     }
 
@@ -93,6 +96,11 @@ public sealed class TickChart : Control
         _ticks.Clear();
         _candles.Clear();
         EntryPrice = StopPrice = TargetPrice = 0;
+#if NEWUI
+        // Changement de marché : « chargement » tout de suite, pas un faux « pas assez d'historique ».
+        Loading = true;
+        LoadingText = null;
+#endif
         Invalidate();
     }
 
@@ -159,7 +167,12 @@ public sealed class TickChart : Control
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(BackColor);
+#if NEWUI
+        // Bandeau d'en-tête au-dessus du tracé, pas sur les bougies.
+        var plot = new Rectangle(10, 28, Math.Max(10, Width - 100), Math.Max(10, Height - 56));
+#else
         var plot = new Rectangle(10, 12, Math.Max(10, Width - 100), Math.Max(10, Height - 40));
+#endif
         // En direct sans cours récents (marché fermé) : on montre les dernières bougies de 1 min.
         if (!_period.Live || Buckets().Count < 2 && _candles.Count >= 2)
         {
@@ -250,7 +263,7 @@ public sealed class TickChart : Control
         TextRenderer.DrawText(g, windowEnd.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture), _font,
             new Point(plot.Right - 50, plot.Bottom + 6), Color.FromArgb(150, 165, 170));
         TextRenderer.DrawText(g, $"En direct : {_period.Label} affichée  •  un point par {_period.BucketText}", _font,
-            new Point(plot.Left + 4, plot.Top + 2), MutedColor);
+            new Point(plot.Left + 4, plot.Top - 22), MutedColor);
 #else
         TextRenderer.DrawText(g, points[0].At.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture), _font,
             new Point(plot.Left, plot.Bottom + 6), Color.FromArgb(150, 165, 170));
@@ -263,7 +276,7 @@ public sealed class TickChart : Control
     {
         if (_candles.Count < 2)
         {
-            TextRenderer.DrawText(g, Loading ? LoadingText ?? $"Chargement des {_period.Label} affichées…" : $"Pas assez d'historique sur {_period.Label} pour ce marché.",
+            TextRenderer.DrawText(g, Loading ? LoadingText ?? $"Chargement des {_period.Label} affichées…" : EmptyText ?? $"Pas assez d'historique sur {_period.Label} pour ce marché.",
                 _font, new Point(16, 16), MutedColor);
             return;
         }
@@ -279,7 +292,11 @@ public sealed class TickChart : Control
         }
         float Y(double price) => (float)(plot.Bottom - (price - min) / (max - min) * plot.Height);
         var step = plot.Width / (float)_candles.Count;
+#if NEWUI
+        var body = Math.Clamp(step * 0.65f, 1f, 14f);
+#else
         var body = Math.Max(1f, step * 0.65f);
+#endif
 
         using (var grid = new Pen(Color.FromArgb(22, 48, 66)))
         {
@@ -339,7 +356,12 @@ public sealed class TickChart : Control
                       "dernière bougie le " + lastLocal.ToString("dddd d MMMM 'à' HH:mm", CultureInfo.CurrentCulture);
         else if (!string.IsNullOrWhiteSpace(ClosedNote))
             header += "  •  " + ClosedNote;
-        TextRenderer.DrawText(g, header, _font, new Point(plot.Left + 4, plot.Top + 2), old || !string.IsNullOrWhiteSpace(ClosedNote) ? Color.FromArgb(240, 190, 70) : MutedColor);
+#if NEWUI
+        var headerY = plot.Top - 22;
+#else
+        var headerY = plot.Top + 2;
+#endif
+        TextRenderer.DrawText(g, header, _font, new Point(plot.Left + 4, headerY), old || !string.IsNullOrWhiteSpace(ClosedNote) ? Color.FromArgb(240, 190, 70) : MutedColor);
     }
 
     private void DrawLevel(Graphics g, Rectangle plot, Func<double, float> y, double price, string label, Color color)

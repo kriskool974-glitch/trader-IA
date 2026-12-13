@@ -1,4 +1,4 @@
-using System.Drawing.Drawing2D;
+﻿using System.Drawing.Drawing2D;
 using System.Globalization;
 using Sentinelle24.Core;
 
@@ -197,6 +197,14 @@ public sealed class MarketListControl : Control
     internal static string FormatPrice(double price)
     {
         if (!double.IsFinite(price) || price <= 0) return "—";
+#if NEWUI
+        // Tout petit prix (SHIB 0,000003) : 4 chiffres significatifs, jamais d'écriture « E-06 ».
+        if (price < 0.01)
+        {
+            var decimals = Math.Clamp(3 - (int)Math.Floor(Math.Log10(price)), 2, 14);
+            return price.ToString("N" + decimals, CultureInfo.CurrentCulture);
+        }
+#endif
         var format = price >= 100 ? "N2" : price >= 1 ? "N4" : price >= 0.01 ? "N5" : "N8";
         return price.ToString(format, CultureInfo.CurrentCulture);
     }

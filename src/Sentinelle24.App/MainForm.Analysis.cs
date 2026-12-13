@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Sentinelle24.Core;
 
 namespace Sentinelle24.App;
@@ -67,6 +67,10 @@ public sealed partial class MainForm
                 currentCts.Token.ThrowIfCancellationRequested();
                 var batch = products.Skip(start).Take(analysisConcurrency).ToList();
                 // Après un refus 429 de Coinbase, on attend la fin de la pause commune avant le lot suivant.
+#if NEWUI
+                if (CoinbaseHistoryPaused)
+                    _status.Text = $"Analyse en pause : Coinbase demande d'attendre un peu (reprise vers {_coinbaseHistoryPauseUntil.ToLocalTime():HH:mm:ss}) — {start}/{products.Count} marchés faits";
+#endif
                 await WaitForCoinbaseHistoryAsync(currentCts.Token);
                 _status.Text =
                     $"Analyse rapide par lots — {Math.Min(start + batch.Count, products.Count)}/{products.Count} marchés…";
@@ -380,7 +384,11 @@ public sealed partial class MainForm
         >= 100 => price.ToString("N2", CultureInfo.CurrentCulture),
         >= 1 => price.ToString("N4", CultureInfo.CurrentCulture),
         >= 0.01 => price.ToString("N6", CultureInfo.CurrentCulture),
+#if NEWUI
+        _ => MarketListControl.FormatPrice(price)
+#else
         _ => price.ToString("G8", CultureInfo.CurrentCulture)
+#endif
     };
 
     private double CurrentDisplayPrice(AnalysisResult result) =>

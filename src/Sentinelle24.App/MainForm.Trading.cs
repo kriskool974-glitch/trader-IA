@@ -1218,6 +1218,9 @@ public sealed partial class MainForm
             var active = other.Tag is ChartPeriod value && value.Label == period.Label;
             other.BackColor = active ? Accent : PanelColor2;
             other.ForeColor = active ? Background : Foreground;
+#if NEWUI
+            other.FlatAppearance.BorderColor = active ? Accent : Border;
+#endif
         }
 #if NEWUI
         await LoadChartCandlesAsync(period);
@@ -1316,7 +1319,14 @@ public sealed partial class MainForm
         catch (Exception exception)
         {
             AppLog.Write(exception, $"Bougies {period.Label} {product}");
-            if (product == _quickProduct && _tickChart.Period.Label == period.Label) _tickChart.SetCandles(Array.Empty<Candle>());
+            if (product == _quickProduct && _tickChart.Period.Label == period.Label)
+            {
+                _tickChart.SetCandles(Array.Empty<Candle>());
+#if NEWUI
+                _tickChart.EmptyText = "Graphique indisponible pour l'instant (Coinbase ne répond pas) : rechoisis la période dans un moment.";
+                _tickChart.Invalidate();
+#endif
+            }
         }
     }
 

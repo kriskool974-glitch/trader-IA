@@ -1,4 +1,4 @@
-using System.Drawing.Drawing2D;
+﻿using System.Drawing.Drawing2D;
 using System.Globalization;
 using Sentinelle24.Core;
 
@@ -319,7 +319,11 @@ internal sealed class PositionDetailsForm : Form
         >= 1000 => price.ToString("N2", CultureInfo.CurrentCulture),
         >= 1 => price.ToString("N4", CultureInfo.CurrentCulture),
         >= 0.01 => price.ToString("N6", CultureInfo.CurrentCulture),
+#if NEWUI
+        _ => MarketListControl.FormatPrice(price)
+#else
         _ => price.ToString("G8", CultureInfo.CurrentCulture)
+#endif
     };
 
     private sealed record PeriodChoice(string Label, int GranularitySeconds, int CandleCount)
