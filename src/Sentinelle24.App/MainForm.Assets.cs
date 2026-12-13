@@ -40,9 +40,12 @@ public sealed partial class MainForm
         return merged;
     }
 
+    private DateTimeOffset _lastAgentAssetRefresh;
+
     private IEnumerable<string> AssetFocusProducts() =>
         _portfolio.Positions.Select(position => position.Product)
             .Concat(_demoLeverage.Positions.Select(position => position.Product))
+            .Concat(_agentBook.Positions.Select(position => position.Product))
             .Concat(_limitOrders.Orders.Select(order => order.Product))
             .Append(_quickProduct)
             .Where(IsTraditional)
@@ -59,7 +62,11 @@ public sealed partial class MainForm
                          _lastAssetCatalogRefresh == default && _currentPageIndex == MarketsPageIndex;
         var focus = AssetFocusProducts().ToList();
         var focusDue = focus.Count > 0 && now - _lastAssetFocusRefresh >= AssetFocusRefresh;
-        if (!catalogDue && !focusDue) return;
+        // Agents actifs : les actions / ETF / indices où la règle est validée sont recotés chaque minute
+        // (sinon l'agent trader ne les voyait que si la page Marchés était ouverte).
+        var agentDue = _agentTradingEnabled && now - _lastAgentAssetRefresh >= AssetCatalogRefresh;
+        if (agentDue) focus.AddRange(TrendHold.DailyProducts.Except(focus, StringComparer.OrdinalIgnoreCase));
+        if (!catalogDue && !focusDue && !agentDue) return;
         if (!await _assetRefreshGate.WaitAsync(0)) return;
         try
         {
@@ -68,6 +75,7 @@ public sealed partial class MainForm
                 : TraditionalMarkets.Catalog.Where(asset => focus.Contains(asset.Product, StringComparer.OrdinalIgnoreCase)).ToList();
             await RefreshAssetListAsync(assets, _lifetimeCts.Token);
             if (catalogDue) _lastAssetCatalogRefresh = DateTimeOffset.UtcNow;
+            if (agentDue) _lastAgentAssetRefresh = DateTimeOffset.UtcNow;
             _lastAssetFocusRefresh = DateTimeOffset.UtcNow;
             if (_currentPageIndex == MarketsPageIndex && MarketPageNeedsCatalog) RefreshMarketList();
             if (_currentPageIndex == AdvicePageIndex) RefreshAdviceList();

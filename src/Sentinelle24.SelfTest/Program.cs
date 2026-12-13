@@ -724,15 +724,15 @@ using (var coinbaseConsensus = JsonDocument.Parse(
         riskView.Summary.Contains("liquidation proche"),
         "Agent risque : alerte quand la liquidation approche et sans stop loss");
     // Depuis la 2.9.10 l'agent trader suit seulement l'agent tendance de fond.
-    AgentVerdict DeepVerdict(AgentStance deep, double score, bool blocked = false) => new(new[]
+    AgentVerdict DeepVerdict(AgentStance deep, double score, bool blocked = false, string reason = "fond") => new(new[]
     {
-        new AgentOpinion(AgentCouncil.DeepTrendAgent, deep, deep == AgentStance.Neutral ? 0 : 0.5, "fond"),
+        new AgentOpinion(AgentCouncil.DeepTrendAgent, deep, deep == AgentStance.Neutral ? 0 : 0.5, reason),
         new AgentOpinion(AgentCouncil.TrendAgent, score >= 0 ? AgentStance.Buy : AgentStance.Sell, Math.Abs(score), "court terme")
     }, AgentStance.Neutral, score, "test", blocked);
-    var t910Up = DeepVerdict(AgentStance.Buy, -0.9);
-    var t910Down = DeepVerdict(AgentStance.Sell, 0.9);
+    // Depuis la 2.11 : actions / ETF / indices validés suivent la règle de détention en bougies d'un jour (achat seul).
+    var t910Up = DeepVerdict(AgentStance.Buy, -0.9, reason: AgentCouncil.DailyTrendHoldPrefix + " haussière");
+    var t910Down = DeepVerdict(AgentStance.Sell, 0.9, reason: AgentCouncil.DailyTrendHoldPrefix + " cassée");
     var agentBook = new LeveragedPaperBook("Agents IA", 1_000, levSettings);
-    // Depuis la V2, cette mécanique (achat ou vente sur la moyenne journalière) ne vaut plus que pour actions, ETF, indices…
     var intent = AgentTrader.Decide(t910Up, "AAPL-EUR", agentBook, new AgentTraderSettings(), levNow, null);
     var cooled = AgentTrader.Decide(t910Up, "AAPL-EUR", agentBook, new AgentTraderSettings(), levNow, levNow.AddMinutes(-2));
     agentBook.TryOpen("AAPL-EUR", TradeSide.Long, 100, 2, 111.79, 111.81, 0, 0, levNow, "Agents", out _, out _);
@@ -746,6 +746,10 @@ using (var coinbaseConsensus = JsonDocument.Parse(
     var maxOthers = AgentTrader.Decide(DeepVerdict(AgentStance.Neutral, 1), "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null);
     var blockedEntry = AgentTrader.Decide(DeepVerdict(AgentStance.Buy, 0.2, blocked: true), "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null);
     var activeShort = AgentTrader.Decide(t910Down, "AAPL-EUR", emptyBook, AgentTraderSettings.Active, levNow, null);
+    var oldRule = AgentTrader.Decide(DeepVerdict(AgentStance.Buy, 0.9), "AAPL-EUR", emptyBook, AgentTraderSettings.Active, levNow, null);
+    var notValidated = AgentTrader.Decide(DeepVerdict(AgentStance.Buy, 0.9, reason: AgentCouncil.DailyTrendHoldPrefix + " haussière"),
+        "TOTAL-EUR", emptyBook, AgentTraderSettings.Active, levNow, null);
+    var notValidatedView = AgentTrader.Explain(DeepVerdict(AgentStance.Buy, 0.9), "TOTAL-EUR", emptyBook, AgentTraderSettings.Active, levNow, null, true);
     var waiting = AgentTrader.Explain(DeepVerdict(AgentStance.Neutral, -0.31), "BTC-EUR", emptyBook, AgentTraderSettings.Prudent, levNow, null, true);
     var activeReady = AgentTrader.Explain(t910Down, "AAPL-EUR", emptyBook, AgentTraderSettings.Active, levNow, null, true);
     var blockedView = AgentTrader.Explain(DeepVerdict(AgentStance.Buy, 0.2, blocked: true), "BTC-EUR", emptyBook, AgentTraderSettings.Active, levNow, null, true);
@@ -753,14 +757,14 @@ using (var coinbaseConsensus = JsonDocument.Parse(
     var holding = AgentTrader.Explain(t910Down, "AAPL-EUR", agentBook, AgentTraderSettings.Prudent, levNow, null, true);
     Check(
         othersOnly is null && maxOthers is null && blockedEntry is null &&
-        activeShort is { Side: TradeSide.Short, Close: false } &&
+        activeShort is null && oldRule is null && notValidated is null && notValidatedView.Headline == "OBSERVATION" &&
         waiting is { Headline: "ATTEND", Ready: false } && waiting.Detail.Contains("Tendance de fond indécise") &&
         waiting.Detail.Contains("info seulement") &&
-        activeReady is { Headline: "ENTRE EN VENTE", Ready: true } && blockedView.Headline == "BLOQUÉ" &&
+        activeReady is { Headline: "HORS MARCHÉ", Ready: false } && blockedView.Headline == "BLOQUÉ" &&
         observing.Headline == "OBSERVATION" && holding.InPosition &&
         AgentTraderSettings.ForProfile("Actif") == AgentTraderSettings.Active &&
         AgentTraderSettings.ForProfile(null) == AgentTraderSettings.Prudent,
-        "Agent trader 2.9.10 : les autres agents (même à 100 %) ne déclenchent plus rien ; veto ou marché fermé bloquent ; le fil explique");
+        "Agent trader : les autres agents ne déclenchent rien ; plus de vente à découvert ni d'ancienne règle EMA ; marchés non validés en observation ; le fil explique");
 
     // --- Agents spécialisés qui se notent et s'améliorent ---
     var oversold = Enumerable.Range(0, 40).Select(index => 120 - index * 0.5).Append(100.6).ToList();

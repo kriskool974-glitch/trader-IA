@@ -150,7 +150,7 @@ public sealed partial class MainForm
         var urgent = _currentPageIndex == QuickTradePageIndex && product.Equals(_quickProduct, StringComparison.OrdinalIgnoreCase);
         // V2 : on ne demande plus d'avis pour chaque marché qui bouge (les files dépassaient 10 analyses et
         // les avis arrivaient trop tard). Seulement : le marché affiché, BTC et ETH (agent trader) et les favoris.
-        var candidate = TrendHold.IsValidated(product) || _favoriteProducts.Contains(product);
+        var candidate = TrendHold.CryptoProducts.Contains(product, StringComparer.OrdinalIgnoreCase) || _favoriteProducts.Contains(product);
         if (!urgent && !candidate) return;
         _council.Request(product, () => BuildAnalystBrief(product), urgent, DateTimeOffset.UtcNow);
     }

@@ -269,6 +269,46 @@ Les chiffres en 6 h diffèrent un peu du tableau principal (bougies recomposées
 - Le veto du gardien du risque, la pause, l'arrêt d'urgence et le verrou du trading réel restent actifs.
 - Autotests : `TrendHoldTests.cs` (cas « V2 6 h : … »).
 
+## Actions, ETF, indices, matières premières et forex (complément du 13/12/2026, version 2.11)
+
+Même méthode : bougies d'un jour Yahoo Finance (jusqu'à 20 ans), validation walk-forward ancrée avec
+3 découpages (30 % + 6 tranches, 40 % + 5, 50 % + 4), frais 0,1 % par ordre + 0,05 % de glissement.
+Trois règles testées : détention filtrée (SMA 100/200), cassure + filtre SMA 200, et l'ancienne règle
+de l'agent trader (EMA 20/50).
+
+- **Aucune règle ne bat la simple détention** sur les actions et ETF (sauf NVDA de justesse) : sur ces marchés,
+  « acheter et garder » rapporte plus. La détention filtrée gagne moins mais perd moins dans les krachs.
+- **L'ancienne règle EMA 20/50 perd** sur la plupart des marchés (CAC 40 −56 %, DAX −50 %, Euro Stoxx −60 %,
+  tout le forex négatif) alors que l'agent la suivait jusqu'ici en achat ET vente x2. Elle ne sert plus à entrer.
+- **Forex** : aucune des 3 règles ne gagne (USD, GBP, CHF, JPY, AUD, CAD) → l'agent n'y achète pas.
+- **Gaz, blé, argent, Brent, Total, Sanofi, Euro Stoxx 50, Coinbase (action)** : détention filtrée négative
+  dans au moins un découpage ou perte max pire que la détention → l'agent n'y achète pas.
+
+Marchés retenus pour l'agent trader (détention filtrée positive dans les 3 découpages ET perte max plus faible
+que la simple détention ; doublons retirés : S&P 500 = SPY, Nasdaq 100 = QQQ, MSCI World = CW8, or = GLD,
+mini-contrats) : SPY, CW8, QQQ, GLD, DAX, CAC 40, Dow Jones, Microsoft, Apple, Nvidia, Alphabet, Amazon,
+Meta, LVMH, Airbus.
+
+Exemples (découpage 40 % + 5, rendement hors échantillon, perte max entre parenthèses) :
+
+| Marché | Détention filtrée | Simple détention | Ancienne règle EMA |
+|---|---|---|---|
+| SPY (S&P 500) | +93 % (26 %) | +241 % (34 %) | −26 % |
+| CW8 (MSCI World) | +86 % (27 %) | +236 % (34 %) | 0 % |
+| QQQ (Nasdaq 100) | +223 % (24 %) | +510 % (36 %) | +49 % |
+| DAX | +70 % (26 %) | +156 % (39 %) | −45 % |
+| CAC 40 | +10 % (26 %) | +100 % (39 %) | −52 % |
+| Dollar US | +4 % (19 %) | +13 % (20 %) | −26 % |
+
+Attention : la liste a été choisie après avoir vu ces résultats (biais de sélection). Sur les actions, cette règle
+protège le capital plus qu'elle ne l'augmente ; pour un placement long terme, la simple détention d'un ETF
+monde a fait mieux sur cette période.
+
+Branchement (2.11) : bougies d'un jour (5 ans Yahoo, rechargées toutes les 2 h, bougie du jour ignorée tant
+qu'elle n'est pas close), achat seul x1 sans stop ni objectif, sortie quand la clôture repasse sous la moyenne,
+seulement quand le marché est ouvert. Jusqu'à 8 positions « détention » (cryptos comprises), un huitième du
+capital fictif chacune.
+
 ## Suite proposée (non faite ici)
 
 - Faire tourner en **argent fictif** la détention filtrée par la tendance (SMA 100, hystérésis 2 %, bougies de 6 h) et la cassure

@@ -40,8 +40,9 @@ static class TrendHoldTests
         var ignored = TrendHold.Evaluate("BTC-EUR", withOpen, After(rising).AddHours(1));
         check(ignored is { InMarket: true } && ignored.Close == up!.Close, "V2 6 h : bougie en cours ignorée (aucune donnée future)");
 
-        check(TrendHold.IsValidated("btc-eur") && TrendHold.IsValidated("ETH-EUR") && !TrendHold.IsValidated("XRP-EUR"),
-            "V2 6 h : seulement BTC et ETH (règle perdante sur XRP)");
+        check(TrendHold.IsValidated("btc-eur") && TrendHold.IsValidated("ETH-EUR") && !TrendHold.IsValidated("XRP-EUR") &&
+              !TrendHold.IsDaily("BTC-EUR") && TrendHold.CryptoProducts.Count == 2,
+            "V2 6 h : en crypto seulement BTC et ETH (règle perdante sur XRP)");
 
         var book = new LeveragedPaperBook("Agents IA", 1_000);
         var now = After(rising);
@@ -64,7 +65,52 @@ static class TrendHoldTests
         var wait = AgentTrader.Decide(Verdict("BTC-EUR", null), "BTC-EUR", book, AgentTraderSettings.Active, now, null);
         check(wait is null, "V2 6 h : pas de sortie sur la moyenne journalière avant le chargement 6 h");
 
+        RunDaily(check);
         RunVeto(check);
+    }
+
+    /// <summary>2.11 : actions, ETF et indices validés, bougies d'un jour.</summary>
+    static void RunDaily(Action<bool, string> check)
+    {
+        const long day = TrendHold.DailyGranularitySeconds;
+        check(TrendHold.DailyProducts.All(p => TraditionalMarkets.TryGet(p, out _)) &&
+              TrendHold.IsDaily("SPY-EUR") && TrendHold.IsValidated("cw8-eur") &&
+              !TrendHold.IsValidated("USD-EUR") && !TrendHold.IsValidated("GAZ-EUR") && !TrendHold.IsValidated("TOTAL-EUR") &&
+              TrendHold.GranularityFor("SPY-EUR") == day && TrendHold.CandleLabel("SPY-EUR") == "du jour",
+            "V2 jour : marchés validés connus du catalogue ; forex, gaz, Total exclus");
+
+        var start = 1_600_000_000L - 1_600_000_000L % day;
+        var candles = Enumerable.Range(0, 900).Select(i =>
+        {
+            var close = 400 * Math.Pow(1.0008, i);
+            var open = i == 0 ? close : 400 * Math.Pow(1.0008, i - 1);
+            return new Candle(start + i * day, open * 0.995, close * 1.005, open, close, 1);
+        }).ToList();
+        var now = DateTimeOffset.FromUnixTimeSeconds(candles[^1].UnixTime + day);
+        var state = TrendHold.Evaluate("SPY-EUR", candles, now);
+        check(state is { InMarket: true } && state.CandleCloseUtc == now, "V2 jour : ETF en hausse → investi");
+        // Avec la granularité 6 h, la dernière bougie d'un jour ne serait pas encore close : vérifie qu'on lit bien en jours.
+        var partial = TrendHold.Evaluate("SPY-EUR", candles, now.AddHours(-12));
+        check(partial is not null && partial.Close < state!.Close, "V2 jour : bougie du jour en cours ignorée");
+
+        var verdict = Verdict("SPY-EUR", state);
+        var book = new LeveragedPaperBook("Agents IA", 1_000);
+        var buy = AgentTrader.Decide(verdict, "SPY-EUR", book, AgentTraderSettings.Active, now, null);
+        check(buy is { Side: TradeSide.Long } && buy.Reason.StartsWith(AgentCouncil.DailyTrendHoldPrefix) &&
+              AgentCouncil.IsTrendHoldReason(buy.Reason),
+            "V2 jour : l'agent trader achète un ETF validé en tendance haussière");
+        var view = AgentTrader.Explain(verdict, "SPY-EUR", book, AgentTraderSettings.Active, now, null, true);
+        check(view.Headline == "ENTRE À L'ACHAT" && view.NextTrigger.Contains("du jour"), "V2 jour : le fil explique la règle du jour");
+
+        // Jusqu'à 8 positions de détention, même si le profil en prévoit 4.
+        for (var i = 0; i < 5; i++)
+            book.TryOpen(TrendHold.DailyProducts[i + 1], TradeSide.Long, 100, 1, 100, 100.1, 0, 0, now, "Agents IA", out _, out _);
+        var fifth = AgentTrader.Decide(verdict, "SPY-EUR", book, AgentTraderSettings.Active, now, null);
+        for (var i = 5; i < 8; i++)
+            book.TryOpen(TrendHold.DailyProducts[i + 1], TradeSide.Long, 100, 1, 100, 100.1, 0, 0, now, "Agents IA", out _, out _);
+        var full = AgentTrader.Decide(verdict, "SPY-EUR", book, AgentTraderSettings.Active, now, null);
+        check(fifth is not null && full is null && TrendHold.MaximumPositions * TrendHold.PositionFraction <= 1.0001,
+            "V2 : 8 positions de détention au plus, un huitième du capital chacune");
     }
 
     static LlmCouncilVerdict Council(DateTimeOffset at, params AgentStance[] votes) =>

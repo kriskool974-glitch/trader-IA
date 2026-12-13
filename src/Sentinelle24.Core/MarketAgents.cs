@@ -199,18 +199,29 @@ public static class AgentCouncil
     /// famille de règles restée gagnante après frais sur 2 ans pour BTC, ETH et SOL (achat + vente),
     /// sans preuve d'avantage durable. Il donne le sens du courant, pas le moment d'entrer.
     /// </summary>
-    /// <summary>Début des avis de la tendance de fond donnés par la règle 6 h (et non par la moyenne journalière).</summary>
+    /// <summary>Début des avis de la tendance de fond donnés par la règle de détention (6 h ou jour), et non par les moyennes EMA.</summary>
     public const string TrendHoldPrefix = "Tendance 6 h";
+
+    public const string DailyTrendHoldPrefix = "Tendance du jour";
+
+    public static string TrendHoldPrefixFor(string product) => TrendHold.IsDaily(product) ? DailyTrendHoldPrefix : TrendHoldPrefix;
+
+    /// <summary>Vrai si l'avis vient de la règle de détention validée (et pas de l'ancienne moyenne journalière).</summary>
+    public static bool IsTrendHoldReason(string? reason) =>
+        reason is not null &&
+        (reason.StartsWith(TrendHoldPrefix, StringComparison.Ordinal) || reason.StartsWith(DailyTrendHoldPrefix, StringComparison.Ordinal));
 
     internal static AgentOpinion DeepTrend(AgentContext context)
     {
-        // Trader AI V2 : sur BTC et ETH, la tendance de fond suit la détention filtrée en bougies de 6 h (validée hors échantillon).
+        // Trader AI V2 : sur les marchés validés, la tendance de fond suit la détention filtrée
+        // (bougies de 6 h pour BTC / ETH, d'un jour pour les actions, ETF et indices).
         if (TrendHold.IsValidated(context.Product) && context.TrendHold is { } hold)
         {
-            var where = $"clôture 6 h {hold.Gap:+0.0 %;-0.0 %} par rapport à sa moyenne ({hold.Parameters})";
+            var prefix = TrendHoldPrefixFor(context.Product);
+            var where = $"clôture {TrendHold.CandleLabel(context.Product)} {hold.Gap:+0.0 %;-0.0 %} par rapport à sa moyenne ({hold.Parameters})";
             return hold.InMarket
-                ? new AgentOpinion(DeepTrendAgent, AgentStance.Buy, 0.6, $"{TrendHoldPrefix} haussière : {where}. Règle : rester investi.")
-                : new AgentOpinion(DeepTrendAgent, AgentStance.Sell, 0.5, $"{TrendHoldPrefix} cassée : {where}. Règle : hors marché.");
+                ? new AgentOpinion(DeepTrendAgent, AgentStance.Buy, 0.6, $"{prefix} haussière : {where}. Règle : rester investi.")
+                : new AgentOpinion(DeepTrendAgent, AgentStance.Sell, 0.5, $"{prefix} cassée : {where}. Règle : hors marché.");
         }
         var closes = context.DailyCloses?.Where(price => double.IsFinite(price) && price > 0).ToList();
         if (closes is null || closes.Count < 60)
@@ -604,9 +615,8 @@ public static class AgentTrader
         {
             // Pas de sortie sur simple changement d'avis avant la durée minimale (stop et objectif restent actifs).
             if (now - existing.OpenedAt < settings.EffectiveMinimumHold) return null;
-            // BTC/ETH : on attend que l'historique 6 h soit chargé avant de juger une sortie.
-            if (TrendHold.IsValidated(product) &&
-                DeepTrendOpinion(verdict)?.Reason.StartsWith(AgentCouncil.TrendHoldPrefix, StringComparison.Ordinal) != true)
+            // Marchés validés : on attend que l'historique de la règle soit chargé avant de juger une sortie.
+            if (TrendHold.IsValidated(product) && !AgentCouncil.IsTrendHoldReason(DeepTrendOpinion(verdict)?.Reason))
                 return null;
             // Sortie seulement quand la tendance de fond se retourne ; indécise = on garde.
             var flipped = existing.Side == TradeSide.Long ? direction < 0 : direction > 0;
@@ -615,13 +625,12 @@ public static class AgentTrader
                 : null;
         }
         if (verdict.EntryBlocked || direction == 0) return null;
-        // Cryptos (V2) : achat seul, et seulement sur les marchés où la règle 6 h a été validée.
-        // L'avis doit venir de la règle 6 h elle-même (pas de la moyenne journalière tant que l'historique 6 h n'est pas chargé).
-        if (!TraditionalMarkets.TryGet(product, out _) &&
-            (direction < 0 || !TrendHold.IsValidated(product) ||
-             !DeepTrendOpinion(verdict)!.Reason.StartsWith(AgentCouncil.TrendHoldPrefix, StringComparison.Ordinal)))
+        // V2 : achat seul, et seulement sur les marchés où la règle de détention a été validée (cryptos, actions, ETF, indices).
+        // L'avis doit venir de la règle elle-même (pas des moyennes EMA tant que son historique n'est pas chargé).
+        // L'ancienne règle EMA 20/50 achat + vente x2 perdait sur presque tous les marchés testés : plus aucune entrée avec elle.
+        if (direction < 0 || !TrendHold.IsValidated(product) || !AgentCouncil.IsTrendHoldReason(DeepTrendOpinion(verdict)?.Reason))
             return null;
-        if (book.Positions.Count >= settings.MaximumPositions) return null;
+        if (book.Positions.Count >= Math.Max(settings.MaximumPositions, TrendHold.MaximumPositions)) return null;
         if (lastTradeOnProduct is { } last && now - last < settings.EffectiveCooldown) return null;
         var reason = DeepTrendOpinion(verdict)!.Reason;
         return new AgentTradeIntent(product, direction > 0 ? TradeSide.Long : TradeSide.Short, reason);
@@ -651,17 +660,16 @@ public static class AgentTrader
             -1 => "Tendance de fond BAISSIÈRE",
             _ => deep is null ? "Tendance de fond pas encore chargée" : "Tendance de fond indécise"
         };
-        var crypto = !TraditionalMarkets.TryGet(product, out _);
-        var nextTrigger = crypto
-            ? "achat si clôture 6 h > moyenne"
-            : "entrée quand la tendance de fond est nette (journalier)";
+        var nextTrigger = $"achat si clôture {TrendHold.CandleLabel(product)} > moyenne";
         var existing = book.Positions.FirstOrDefault(position =>
             position.Product.Equals(product, StringComparison.OrdinalIgnoreCase));
         if (existing is not null)
         {
             var side = existing.Side == TradeSide.Long ? "ACHAT" : "VENTE";
             return new AgentWatchStatus(product, score, $"EN POSITION {side}",
-                $"{trend}. {others}", "sortie si la tendance de fond se retourne, stop ou objectif", true, false, 0);
+                $"{trend}. {others}",
+                TrendHold.IsValidated(product) ? "sortie quand la tendance casse" : "sortie si la tendance de fond se retourne, stop ou objectif",
+                true, false, 0);
         }
         var gap = direction == 0 ? 1 : 0;
         if (!tradingEnabled)
@@ -670,9 +678,10 @@ public static class AgentTrader
         if (verdict.EntryBlocked)
             return new AgentWatchStatus(product, score, "BLOQUÉ",
                 $"{trend}, mais aucune entrée : risque trop élevé ou marché fermé. {others}", nextTrigger, false, false, 1);
-        if (book.Positions.Count >= settings.MaximumPositions)
+        var maximum = Math.Max(settings.MaximumPositions, TrendHold.MaximumPositions);
+        if (book.Positions.Count >= maximum)
             return new AgentWatchStatus(product, score, "COMPLET",
-                $"{book.Positions.Count} positions ouvertes sur {settings.MaximumPositions} : les agents attendent qu'une se ferme.",
+                $"{book.Positions.Count} positions ouvertes sur {maximum} : les agents attendent qu'une se ferme.",
                 nextTrigger, false, false, gap);
         if (lastTradeOnProduct is { } last && now - last < settings.EffectiveCooldown)
         {
@@ -681,12 +690,16 @@ public static class AgentTrader
                 $"Trade récent sur ce marché : pause encore {Math.Max(1, (int)Math.Ceiling(remaining.TotalMinutes))} min.",
                 nextTrigger, false, false, gap);
         }
-        if (crypto && !TrendHold.IsValidated(product))
+        if (!TrendHold.IsValidated(product))
             return new AgentWatchStatus(product, score, "OBSERVATION",
-                $"Marché non validé : l'agent trader n'achète que BTC et ETH (règle 6 h). {others}", nextTrigger, false, false, 1);
-        if (crypto && direction < 0)
+                $"Marché non validé : aucune règle testée n'y gagne, l'agent trader n'y achète pas. {others}",
+                "aucun achat (marché non validé)", false, false, 1);
+        if (direction < 0)
             return new AgentWatchStatus(product, score, "HORS MARCHÉ",
                 $"{deep!.Reason} {others}", nextTrigger, false, false, 1);
+        if (direction > 0 && !AgentCouncil.IsTrendHoldReason(deep?.Reason))
+            return new AgentWatchStatus(product, score, "CHARGEMENT",
+                $"Historique de la règle en cours de chargement. {others}", nextTrigger, false, false, 1);
         if (direction != 0)
             return new AgentWatchStatus(product, score, direction > 0 ? "ENTRE À L'ACHAT" : "ENTRE EN VENTE",
                 $"{trend} : l'agent trader suit son sens. {others}", nextTrigger, false, true, 0);

@@ -212,32 +212,52 @@ public sealed partial class MainForm
     private readonly Dictionary<string, (IReadOnlyList<Candle> Candles, DateTimeOffset At)> _trendCandles = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _trendLoading = new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly Dictionary<string, (TrendHoldState? State, DateTimeOffset CandlesAt, DateTimeOffset At)> _trendStates =
+        new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
-    /// Règle V2 (BTC, ETH) : état de la détention filtrée sur les bougies de 6 h closes. Historique public Coinbase
-    /// d'environ 500 jours, rechargé toutes les 30 minutes en arrière-plan (une nouvelle bougie toutes les 6 h).
+    /// Règle V2 : état de la détention filtrée sur les bougies closes. BTC / ETH : bougies de 6 h publiques Coinbase
+    /// (~500 jours, rechargées toutes les 30 min). Actions, ETF, indices validés : bougies d'un jour Yahoo (5 ans,
+    /// rechargées toutes les 2 h). Le calcul (choix des réglages) est gardé 5 min : il ne change qu'à chaque nouvelle bougie.
     /// </summary>
     private TrendHoldState? TrendHoldFor(string product)
     {
         if (!TrendHold.IsValidated(product)) return null;
         var now = DateTimeOffset.UtcNow;
         var cached = _trendCandles.TryGetValue(product, out var entry) ? entry : default;
-        if ((cached.Candles is null || now - cached.At > TimeSpan.FromMinutes(30)) && _trendLoading.Add(product))
+        var refresh = TrendHold.IsDaily(product) ? TimeSpan.FromHours(2) : TimeSpan.FromMinutes(30);
+        if ((cached.Candles is null || now - cached.At > refresh) && _trendLoading.Add(product))
             _ = LoadTrendCandlesAsync(product);
-        return cached.Candles is null ? null : TrendHold.Evaluate(product, cached.Candles, now);
+        if (cached.Candles is null) return null;
+        if (_trendStates.TryGetValue(product, out var state) && state.CandlesAt == cached.At && now - state.At < TimeSpan.FromMinutes(5))
+            return state.State;
+        var evaluated = TrendHold.Evaluate(product, cached.Candles, now);
+        _trendStates[product] = (evaluated, cached.At, now);
+        return evaluated;
     }
 
     private async Task LoadTrendCandlesAsync(string product)
     {
         try
         {
-            var to = DateTimeOffset.UtcNow;
-            var candles = await _tradingClient.GetCandleHistoryAsync(product, TrendHold.GranularitySeconds,
-                to.AddDays(-TrendHold.HistoryDays), to, _lifetimeCts.Token);
+            IReadOnlyList<Candle> candles;
+            if (TrendHold.IsDaily(product))
+            {
+                if (!TraditionalMarkets.TryGet(product, out var asset)) return;
+                // Cours dans la devise de cotation : la règle compare la clôture à sa propre moyenne, la devise ne change rien.
+                candles = (await _assetClient.GetCandlesAsync(asset.Symbol, "1d", TrendHold.DailyHistoryRange, _lifetimeCts.Token)).Candles;
+            }
+            else
+            {
+                var to = DateTimeOffset.UtcNow;
+                candles = await _tradingClient.GetCandleHistoryAsync(product, TrendHold.GranularitySeconds,
+                    to.AddDays(-TrendHold.HistoryDays), to, _lifetimeCts.Token);
+            }
             if (candles.Count >= TrendHold.MinimumCandles) _trendCandles[product] = (candles, DateTimeOffset.UtcNow);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            AppLog.Write(exception, "Historique 6 h " + product);
+            AppLog.Write(exception, "Historique de la règle de tendance " + product);
         }
         catch (OperationCanceledException)
         {
@@ -349,7 +369,7 @@ public sealed partial class MainForm
     private IEnumerable<string> LeverageFocusProducts() =>
         _demoLeverage.Positions.Select(position => position.Product)
             .Concat(_agentBook.Positions.Select(position => position.Product))
-            .Concat(_agentTradingEnabled ? AgentWatchList().Take(12) : Array.Empty<string>());
+            .Concat(_agentTradingEnabled ? AgentWatchList().Take(20) : Array.Empty<string>());
 
     /// <summary>
     /// Marchés surveillés par les agents traders : seulement des marchés OUVERTS (sinon, la nuit, les favoris
@@ -366,7 +386,7 @@ public sealed partial class MainForm
             .OrderByDescending(pair => Math.Abs(pair.Value.FinalScore))
             .Select(pair => pair.Key)
             .Take(4);
-        // BTC et ETH d'abord : ce sont les seuls marchés où l'agent trader achète (règle 6 h validée).
+        // Marchés validés d'abord (BTC, ETH, puis actions / ETF / indices ouverts) : ce sont les seuls où l'agent trader achète.
         return TrendHold.ValidatedProducts
             .Concat(_favoriteProducts.OrderBy(product => TraditionalMarkets.TryGet(product, out _) ? 1 : 0))
             .Concat(promising)
@@ -414,7 +434,7 @@ public sealed partial class MainForm
         try
         {
             var now = DateTimeOffset.UtcNow;
-            var watched = AgentWatchList().Take(12).ToList();
+            var watched = AgentWatchList().Take(20).ToList();
             foreach (var stale in _agentStatuses.Keys.Except(watched, StringComparer.OrdinalIgnoreCase).ToList())
                 _agentStatuses.Remove(stale);
             foreach (var product in watched)
@@ -438,9 +458,9 @@ public sealed partial class MainForm
                 {
                     if (TrendHold.IsValidated(product))
                     {
-                        // Règle 6 h telle que validée : achat sans levier, sans objectif ni stop ; sortie quand la tendance casse.
-                        // Mise : un quart du capital fictif du compte (au plus le disponible).
-                        var holdMargin = Math.Round(Math.Min(_agentBook.Cash * 0.95, Math.Max(20, _agentBook.Equity * 0.25)), 2);
+                        // Règle telle que validée : achat sans levier, sans objectif ni stop ; sortie quand la tendance casse.
+                        // Mise : un huitième du capital fictif du compte (au plus le disponible), 8 positions au plus.
+                        var holdMargin = Math.Round(Math.Min(_agentBook.Cash * 0.95, Math.Max(20, _agentBook.Equity * TrendHold.PositionFraction)), 2);
                         if (_agentBook.TryOpen(product, TradeSide.Long, holdMargin, 1, quote.Bid, quote.Ask, 0, 0, now,
                                 "Agents IA", out var held, out _) && held is not null)
                         {
@@ -451,7 +471,7 @@ public sealed partial class MainForm
                                 _council.Request(product, () => BuildAnalystBrief(product), true, now);
                             SaveVetoJournal();
                             AppendJournal($"Agents IA : achat x1 {product} à {FormatPrice(held.EntryPrice)} €, mise {FormatMoney(holdMargin)}, " +
-                                          $"sans objectif ni stop (règle 6 h : sortie quand la tendance casse) — {intent.Reason}");
+                                          $"sans objectif ni stop (règle {TrendHold.CandleLabel(product)} : sortie quand la tendance casse) — {intent.Reason}");
                         }
                     }
                     else
