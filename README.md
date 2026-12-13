@@ -51,6 +51,12 @@ Ton ancien réglage (`analyste-v1.json` + `analyste.key`) est repris automatique
 
 Rien ne sort du PC avec Ollama. Par sécurité, seule une adresse locale (localhost) est acceptée.
 
+## Lancer l'appli depuis le Bureau (Windows)
+
+Une seule fois : clic droit sur `CREER_RACCOURCI_BUREAU.ps1` → « Exécuter avec PowerShell ».
+Le raccourci « Trader AI V2 multi AI » apparaît sur le Bureau. Il lance `LANCER_TRADER_AI.bat`, qui récupère
+la dernière version de la branche `claude/v2-multi-ia` (si Internet est là), compile, puis ouvre l'appli.
+
 ## Compiler et tester (Windows)
 
 ```powershell
