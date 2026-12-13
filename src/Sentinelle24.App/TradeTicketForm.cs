@@ -100,7 +100,7 @@ public sealed class TradeTicketForm : Form
         _quoteProvider = quoteProvider;
         _depthProvider = depthProvider;
 
-        Text = $"Trader IA — Ordre fictif {product}";
+        Text = $"Trader AI — Ordre fictif {product}";
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;

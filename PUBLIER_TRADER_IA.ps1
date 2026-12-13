@@ -1,4 +1,4 @@
-﻿# Publie Trader IA (Release, runtime .NET 8 Desktop requis) dans publication\TraderIA.
+﻿# Publie Trader AI V2 multi AI (Release, runtime .NET 8 Desktop requis) dans publication\TraderIA.
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $buildAppData = Join-Path $projectRoot '.build-appdata'
@@ -21,4 +21,4 @@ dotnet publish (Join-Path $projectRoot 'src\Sentinelle24.App\Sentinelle24.App.cs
     -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false
 if ($LASTEXITCODE -ne 0) { throw "Échec de la publication (.NET $LASTEXITCODE)." }
 Copy-Item -LiteralPath (Join-Path $projectRoot 'README.md') -Destination (Join-Path $publication 'LISEZ-MOI.md') -Force
-Write-Host "Trader IA publié dans $publication"
+Write-Host "Trader AI V2 multi AI publié dans $publication"

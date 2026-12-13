@@ -1,4 +1,4 @@
-﻿# Publie Trader IA puis construit installateur_final\TraderIA_Setup_<version>.exe (Inno Setup 6).
+﻿# Publie Trader AI V2 multi AI puis construit installateur_final\TraderIA_Setup_<version>.exe (Inno Setup 6).
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 & (Join-Path $projectRoot 'PUBLIER_TRADER_IA.ps1')

@@ -7,7 +7,8 @@ namespace Sentinelle24.App;
 /// </summary>
 internal static class AppPaths
 {
-    public const string ProductName = "Trader IA";
+    /// <summary>Nom affiché (V2). L'exécutable reste TraderIA.exe et le dossier de données reste TraderIA.</summary>
+    public const string ProductName = "Trader AI V2 multi AI";
 
     public static string DataRoot
     {

@@ -41,7 +41,7 @@ internal sealed class PositionDetailsForm : Form
         _analysisProvider = analysisProvider;
         _quoteProvider = quoteProvider;
         _loadHistoryOnShown = loadHistoryOnShown;
-        Text = $"Trader IA — Détail de {product}";
+        Text = $"Trader AI — Détail de {product}";
         Width = 1220;
         Height = 820;
         MinimumSize = new Size(900, 650);

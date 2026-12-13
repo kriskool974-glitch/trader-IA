@@ -262,7 +262,7 @@ public sealed partial class MainForm
         {
             Dock = DockStyle.Top,
             Height = 78,
-            Text = "◉  Trader IA",
+            Text = "◉  Trader AI V2\n     multi AI",
             ForeColor = Foreground,
             Font = new Font("Segoe UI Semibold", 14, FontStyle.Bold),
             Padding = new Padding(4, 4, 0, 0)
@@ -343,7 +343,7 @@ public sealed partial class MainForm
             menu.Controls.Add(button);
         }
         // Mode expert (ancien écran GoldenEye24) : ouvert depuis Paramètres, retour par ce bouton.
-        _interfaceModeToggle = CreateNavButton("◂  Retour à Trader IA", false);
+        _interfaceModeToggle = CreateNavButton("◂  Retour à Trader AI", false);
         _interfaceModeToggle.Visible = false;
         _interfaceModeToggle.ForeColor = Muted;
         _interfaceModeToggle.Margin = new Padding(0, 14, 0, 4);
@@ -451,7 +451,7 @@ public sealed partial class MainForm
             AppLog.Write(exception, $"Ouverture de la page {PageTitles[index]}");
             _status.Text = $"La page {PageTitles[index]} n’a pas pu être ouverte : {exception.Message}";
             page = TextPanel(
-                "Cette page a rencontré une erreur contrôlée. Le reste de Trader IA reste disponible.\n\n" +
+                "Cette page a rencontré une erreur contrôlée. Le reste de Trader AI reste disponible.\n\n" +
                 "Détail : " + exception.Message);
         }
         page.Dock = DockStyle.Fill;
@@ -470,7 +470,7 @@ public sealed partial class MainForm
         foreach (var button in _navButtons) button.Visible = advanced;
         if (_interfaceModeToggle is not null)
         {
-            _interfaceModeToggle.Text = "◂  Retour à Trader IA";
+            _interfaceModeToggle.Text = "◂  Retour à Trader AI";
             _interfaceModeToggle.Visible = advanced;
         }
     }
