@@ -60,6 +60,10 @@ public sealed class TickChart : Control
     }
 
     public bool Loading { get; set; }
+    /// <summary>Texte montré pendant le chargement (ex. pause demandée par Coinbase).</summary>
+    public string? LoadingText { get; set; }
+    /// <summary>Marché traditionnel : la fenêtre finit à la dernière bougie, pas à maintenant.</summary>
+    public bool EndsAtLastCandle { get; set; }
     public int CandleCount => _candles.Count;
 
     /// <summary>Historique en bougies (déjà en euros) pour la période choisie.</summary>
@@ -70,8 +74,16 @@ public sealed class TickChart : Control
         _candles.AddRange(_period.Live
             ? candles.Where(candle => candle.Close > 0).OrderBy(candle => candle.UnixTime)
                 .TakeLast(Math.Max(2, (int)Math.Round(_period.Span.TotalMinutes)))
+#if NEWUI
+            // Une bougie par case de temps jusqu'à maintenant : plus de trous ni de bougie géante.
+            // (crypto 24/7 seulement : les nuits et week-ends des bourses ne sont pas remplis).
+            : EndsAtLastCandle ? ChartPeriods.InWindow(candles, _period)
+            : ChartPeriods.FillGaps(candles, _period, DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+#else
             : ChartPeriods.InWindow(candles, _period));
+#endif
         Loading = false;
+        LoadingText = null;
         Invalidate();
     }
 
@@ -108,7 +120,11 @@ public sealed class TickChart : Control
         if (!_period.Calendar && _period.Bucket < TimeSpan.FromDays(7) && unix >= last.UnixTime + bucketSeconds)
         {
             _candles.Add(new Candle(unix - unix % bucketSeconds, price, price, price, price, 0));
+#if NEWUI
+            var kept = EndsAtLastCandle ? ChartPeriods.InWindow(_candles, _period) : ChartPeriods.FillGaps(_candles.ToList(), _period, unix);
+#else
             var kept = ChartPeriods.InWindow(_candles, _period);
+#endif
             _candles.Clear();
             _candles.AddRange(kept);
             return;
@@ -151,6 +167,18 @@ public sealed class TickChart : Control
             return;
         }
         var points = Buckets();
+#if NEWUI
+        // Début de fenêtre sans cours reçu : on part du dernier cours connu (bougies 1 min) pour couvrir toute la durée.
+        if (points.Count > 0 && _candles.Count > 0)
+        {
+            var start = (points[^1].At > DateTimeOffset.UtcNow ? points[^1].At : DateTimeOffset.UtcNow) - _period.Span;
+            if (points[0].At > start.AddSeconds(_period.Bucket.TotalSeconds))
+            {
+                var before = _candles.LastOrDefault(candle => candle.UtcTime < points[0].At);
+                if (before is not null) points.Insert(0, (start, before.Close));
+            }
+        }
+#endif
         if (points.Count < 2)
         {
             TextRenderer.DrawText(g, "Réception des premiers cours Coinbase…", _font, new Point(16, 16),
@@ -170,7 +198,16 @@ public sealed class TickChart : Control
             max += pad;
         }
 
+#if NEWUI
+        // Axe du temps réel : la fenêtre entière (1 min = 60 s) de gauche à droite, même avec peu de cours reçus.
+        var windowEnd = points[^1].At > DateTimeOffset.UtcNow ? points[^1].At : DateTimeOffset.UtcNow;
+        var windowStart = windowEnd - _period.Span;
+        float XAt(DateTimeOffset at) => plot.Left + plot.Width *
+            (float)Math.Clamp((at - windowStart).TotalSeconds / _period.Span.TotalSeconds, 0, 1);
+        float X(int index) => XAt(points[index].At);
+#else
         float X(int index) => plot.Left + plot.Width * index / (float)Math.Max(1, points.Count - 1);
+#endif
         float Y(double price) => (float)(plot.Bottom - (price - min) / (max - min) * plot.Height);
 
         using (var grid = new Pen(Color.FromArgb(22, 48, 66)))
@@ -207,17 +244,26 @@ public sealed class TickChart : Control
         var lastPoint = path[^1];
         using (var dot = new SolidBrush(lineColor))
             g.FillEllipse(dot, lastPoint.X - 4, lastPoint.Y - 4, 8, 8);
+#if NEWUI
+        TextRenderer.DrawText(g, windowStart.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture), _font,
+            new Point(plot.Left, plot.Bottom + 6), Color.FromArgb(150, 165, 170));
+        TextRenderer.DrawText(g, windowEnd.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture), _font,
+            new Point(plot.Right - 50, plot.Bottom + 6), Color.FromArgb(150, 165, 170));
+        TextRenderer.DrawText(g, $"En direct : {_period.Label} affichée  •  un point par {_period.BucketText}", _font,
+            new Point(plot.Left + 4, plot.Top + 2), MutedColor);
+#else
         TextRenderer.DrawText(g, points[0].At.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture), _font,
             new Point(plot.Left, plot.Bottom + 6), Color.FromArgb(150, 165, 170));
         TextRenderer.DrawText(g, points[^1].At.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture), _font,
             new Point(plot.Right - 50, plot.Bottom + 6), Color.FromArgb(150, 165, 170));
+#endif
     }
 
     private void PaintCandles(Graphics g, Rectangle plot)
     {
         if (_candles.Count < 2)
         {
-            TextRenderer.DrawText(g, Loading ? $"Chargement des {_period.Label} affichées…" : $"Pas assez d'historique sur {_period.Label} pour ce marché.",
+            TextRenderer.DrawText(g, Loading ? LoadingText ?? $"Chargement des {_period.Label} affichées…" : $"Pas assez d'historique sur {_period.Label} pour ce marché.",
                 _font, new Point(16, 16), MutedColor);
             return;
         }

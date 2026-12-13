@@ -1201,7 +1201,12 @@ public sealed partial class MainForm
             AppLog.Write(exception, $"Historique mode rapide {_quickProduct}");
         }
         if (_currentPageIndex == QuickTradePageIndex) _fastTimer.Start();
+#if NEWUI
+        // Aussi en direct : les bougies de 1 min donnent le point de départ de la fenêtre.
+        _ = LoadChartCandlesAsync(_tickChart.Period);
+#else
         if (!_tickChart.Period.Live) _ = LoadChartCandlesAsync(_tickChart.Period);
+#endif
         await FastTickAsync();
     }
 
@@ -1214,7 +1219,11 @@ public sealed partial class MainForm
             other.BackColor = active ? Accent : PanelColor2;
             other.ForeColor = active ? Background : Foreground;
         }
+#if NEWUI
+        await LoadChartCandlesAsync(period);
+#else
         if (!period.Live || IsTraditional(_quickProduct)) await LoadChartCandlesAsync(period);
+#endif
     }
 
     /// <summary>
@@ -1227,6 +1236,9 @@ public sealed partial class MainForm
         _tickChart.Loading = true;
         _tickChart.SetCandles(Array.Empty<Candle>());
         _tickChart.Loading = true;
+#if NEWUI
+        _tickChart.EndsAtLastCandle = IsTraditional(product);
+#endif
         _tickChart.Invalidate();
         try
         {
@@ -1242,13 +1254,53 @@ public sealed partial class MainForm
                 if (period.Bucket >= TimeSpan.FromDays(7))
                 {
                     // Plus de 600 jours d'historique : Yahoo connaît les grandes paires en euros (BTC-EUR…).
+#if NEWUI
+                    // Yahoo lent ou muet : au bout de 8 s on passe à Coinbase (fini les « Chargement… » qui durent).
+                    try
+                    {
+                        using var yahooTimeout = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeCts.Token);
+                        yahooTimeout.CancelAfter(TimeSpan.FromSeconds(8));
+                        var (currency, raw) = await _assetClient.GetCandlesAsync(product, period.YahooInterval, period.YahooRange, yahooTimeout.Token);
+                        if (currency.Equals("EUR", StringComparison.OrdinalIgnoreCase) && raw.Count >= 2)
+                            candles = ChartPeriods.NeedsYahooAggregation(period) ? ChartPeriods.Aggregate(raw, period) : raw;
+                    }
+                    catch (Exception exception) when (exception is not OperationCanceledException || !_lifetimeCts.IsCancellationRequested)
+                    {
+                        // Yahoo indisponible : bougies Coinbase juste en dessous, sans fenêtre d'erreur.
+                    }
+#else
                     var (currency, raw) = await _assetClient.GetCandlesAsync(product, period.YahooInterval, period.YahooRange, _lifetimeCts.Token);
                     if (currency.Equals("EUR", StringComparison.OrdinalIgnoreCase) && raw.Count >= 2)
                         candles = ChartPeriods.NeedsYahooAggregation(period) ? ChartPeriods.Aggregate(raw, period) : raw;
+#endif
                 }
                 if (candles.Count < 2)
                 {
+#if NEWUI
+                    // Coinbase en pause (trop de demandes) : on le dit et on réessaie seul, au lieu de « pas assez d'historique ».
+                    IReadOnlyList<Candle> raw = Array.Empty<Candle>();
+                    for (var attempt = 0; attempt < 2; attempt++)
+                    {
+                        if (CoinbaseHistoryPaused)
+                        {
+                            _tickChart.LoadingText = "Coinbase demande une courte pause : le graphique revient tout seul dans un instant…";
+                            _tickChart.Invalidate();
+                            await WaitForCoinbaseHistoryAsync(_lifetimeCts.Token);
+                            if (product != _quickProduct || _tickChart.Period.Label != period.Label) return;
+                        }
+                        try
+                        {
+                            raw = await _tradingClient.GetCandlesAsync(product, period.CoinbaseGranularity, period.CoinbaseCount, _lifetimeCts.Token);
+                            break;
+                        }
+                        catch (Exception exception) when (attempt == 0 && IsCoinbaseLimit(exception))
+                        {
+                            PauseCoinbaseHistory();
+                        }
+                    }
+#else
                     var raw = await _tradingClient.GetCandlesAsync(product, period.CoinbaseGranularity, period.CoinbaseCount, _lifetimeCts.Token);
+#endif
                     candles = ChartPeriods.NeedsCoinbaseAggregation(period) ? ChartPeriods.Aggregate(raw, period) : raw;
                 }
             }
@@ -1264,7 +1316,7 @@ public sealed partial class MainForm
         catch (Exception exception)
         {
             AppLog.Write(exception, $"Bougies {period.Label} {product}");
-            if (product == _quickProduct) _tickChart.SetCandles(Array.Empty<Candle>());
+            if (product == _quickProduct && _tickChart.Period.Label == period.Label) _tickChart.SetCandles(Array.Empty<Candle>());
         }
     }
 

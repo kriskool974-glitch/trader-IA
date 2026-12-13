@@ -38,10 +38,10 @@ public static class ChartPeriods
     {
         new ChartPeriod("1 min", TimeSpan.FromSeconds(1), true, 60, 120, "1m", "5d", "HH:mm:ss", TimeSpan.FromMinutes(1)),
         new ChartPeriod("5 min", TimeSpan.FromSeconds(5), true, 60, 120, "1m", "5d", "HH:mm:ss", TimeSpan.FromMinutes(5)),
-        new ChartPeriod("15 min", TimeSpan.FromMinutes(1), false, 60, 40, "1m", "5d", "HH:mm", TimeSpan.FromMinutes(15)),
-        new ChartPeriod("30 min", TimeSpan.FromMinutes(1), false, 60, 70, "1m", "5d", "HH:mm", TimeSpan.FromMinutes(30)),
-        new ChartPeriod("1 h", TimeSpan.FromMinutes(1), false, 60, 100, "1m", "5d", "HH:mm", TimeSpan.FromHours(1)),
-        new ChartPeriod("4 h", TimeSpan.FromMinutes(5), false, 300, 80, "5m", "5d", "HH:mm", TimeSpan.FromHours(4)),
+        new ChartPeriod("15 min", TimeSpan.FromMinutes(1), false, 60, 300, "1m", "5d", "HH:mm", TimeSpan.FromMinutes(15)),
+        new ChartPeriod("30 min", TimeSpan.FromMinutes(1), false, 60, 300, "1m", "5d", "HH:mm", TimeSpan.FromMinutes(30)),
+        new ChartPeriod("1 h", TimeSpan.FromMinutes(1), false, 60, 300, "1m", "5d", "HH:mm", TimeSpan.FromHours(1)),
+        new ChartPeriod("4 h", TimeSpan.FromMinutes(5), false, 300, 150, "5m", "5d", "HH:mm", TimeSpan.FromHours(4)),
         new ChartPeriod("1 jour", TimeSpan.FromMinutes(15), false, 900, 140, "15m", "5d", "HH:mm", TimeSpan.FromDays(1)),
         new ChartPeriod("1 semaine", TimeSpan.FromHours(1), false, 3600, 220, "60m", "1mo", "ddd HH:mm", TimeSpan.FromDays(7)),
         new ChartPeriod("1 mois", TimeSpan.FromHours(4), false, 3600, 800, "60m", "3mo", "dd/MM", TimeSpan.FromDays(31)),
@@ -56,6 +56,43 @@ public static class ChartPeriods
         var end = ordered[^1].UnixTime + (long)period.Bucket.TotalSeconds;
         var start = end - (long)period.Span.TotalSeconds;
         return ordered.Where(candle => candle.UnixTime >= start).ToList();
+    }
+
+    /// <summary>
+    /// Fenêtre complète, une bougie par case de temps : Coinbase ne renvoie pas les minutes sans échange
+    /// (petites cryptos), ce qui donnait des trous, une seule bougie sur toute la largeur ou « pas assez
+    /// d'historique ». Chaque case vide reçoit une bougie plate au dernier cours connu (même d'avant la fenêtre).
+    /// La fenêtre se termine à <paramref name="endUnix"/> (maintenant pour une crypto) ou à la dernière bougie.
+    /// Les périodes calendaires (mois, année) ne sont pas complétées.
+    /// </summary>
+    public static IReadOnlyList<Candle> FillGaps(IEnumerable<Candle> candles, ChartPeriod period, long? endUnix = null)
+    {
+        var ordered = candles.Where(candle => candle.Close > 0).OrderBy(candle => candle.UnixTime).ToList();
+        if (ordered.Count == 0 || period.Calendar || period.Bucket < TimeSpan.FromMinutes(1)) return InWindow(ordered, period);
+        var bucket = (long)period.Bucket.TotalSeconds;
+        var lastBucket = Math.Max(ordered[^1].UnixTime, endUnix ?? 0);
+        lastBucket -= lastBucket % bucket;
+        var slots = (int)Math.Max(2, Math.Min(2000, period.Span.TotalSeconds / bucket));
+        var firstBucket = lastBucket - (slots - 1) * bucket;
+        var byTime = new Dictionary<long, Candle>();
+        foreach (var candle in ordered) byTime[candle.UnixTime - candle.UnixTime % bucket] = candle;
+        // Dernier cours connu avant la fenêtre ; sinon la première bougie de la fenêtre.
+        var previous = ordered.LastOrDefault(candle => candle.UnixTime < firstBucket)?.Close
+                       ?? ordered.First(candle => candle.UnixTime >= firstBucket).Open;
+        var filled = new List<Candle>(slots);
+        for (var time = firstBucket; time <= lastBucket; time += bucket)
+        {
+            if (byTime.TryGetValue(time, out var candle))
+            {
+                filled.Add(candle with { UnixTime = time });
+                previous = candle.Close;
+            }
+            else
+            {
+                filled.Add(new Candle(time, previous, previous, previous, previous, 0));
+            }
+        }
+        return filled;
     }
 
     public static ChartPeriod Find(string label) =>
