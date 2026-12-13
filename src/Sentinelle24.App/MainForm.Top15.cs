@@ -131,7 +131,7 @@ public sealed partial class MainForm
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 260));
         header.Controls.Add(SectionHeader("MES POSITIONS",
-            "Pilote (comptant, sans levier) et agents IA (compte à levier). Clic sur une position du pilote : fiche, graphique et vente."), 0, 0);
+            "Pilote (comptant, sans levier) et agents IA (compte à levier). Clic sur une position : sa fiche et son graphique."), 0, 0);
         var reset = CreateButton("Réinitialiser la simulation…");
         reset.Click += (_, _) => ResetPortfolioWithConfirmation();
         header.Controls.Add(RightButtons(reset), 1, 0);
@@ -146,7 +146,7 @@ public sealed partial class MainForm
         _positionCards.CardClicked += card =>
         {
             if (card.Tag is PaperPosition position) OpenPositionDetails(position);
-            else if (card.Tag is LeveragedPosition) { _accountTab = "Agents IA"; ShowPage(AccountsPageIndex); }
+            else if (card.Tag is LeveragedPosition leveraged) OpenLeveragedDetails(leveraged);
         };
         var scroll = new PagedHost(_positionCards, CardListControl.RowHeight);
         layout.Controls.Add(scroll, 0, 2);

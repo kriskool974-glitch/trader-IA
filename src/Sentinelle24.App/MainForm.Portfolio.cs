@@ -211,16 +211,52 @@ public sealed partial class MainForm
         if (!string.IsNullOrWhiteSpace(product)) OpenCryptoDetails(product);
     }
 
-    private void OpenCryptoDetails(string product, AnalysisResult? snapshot = null)
+    private void OpenCryptoDetails(string product, AnalysisResult? snapshot = null) => OpenDetails(product, snapshot, null);
+
+    /// <summary>Fiche d'une position d'un compte à levier (agents IA ou démo), au lieu d'ouvrir la page des comptes.</summary>
+    private void OpenLeveragedDetails(LeveragedPosition selected) => OpenDetails(selected.Product, null, selected.Id);
+
+    private void OpenDetails(string product, AnalysisResult? snapshot, Guid? leveragedId)
     {
         var form = new PositionDetailsForm(
             product,
-            () => _portfolio.Positions.FirstOrDefault(position =>
-                position.Product.Equals(product, StringComparison.OrdinalIgnoreCase)),
+            () => leveragedId is null
+                ? _portfolio.Positions.FirstOrDefault(position => position.Product.Equals(product, StringComparison.OrdinalIgnoreCase))
+                : null,
             () => _latest.FirstOrDefault(result =>
                       result.Product.Equals(product, StringComparison.OrdinalIgnoreCase)) ?? snapshot,
-            quoteProvider: () => _quotes.TryGetValue(product, out var quote) ? quote : null);
+            quoteProvider: () => _quotes.TryGetValue(product, out var quote) ? quote : null,
+            leveragedProvider: leveragedId is { } id
+                ? () => _agentBook.Positions.Concat(_demoLeverage.Positions).FirstOrDefault(position => position.Id == id)
+                : null,
+            agentNote: () => _agentStatuses.TryGetValue(product, out var status)
+                ? $"Agent trader : {status.Headline}\n{status.Detail}\nProchaine étape : {status.NextTrigger}"
+                : null,
+            candleLoader: TraditionalMarkets.TryGet(product, out var asset)
+                ? (granularity, count, token) => LoadAssetCandlesInEurosAsync(asset, granularity, token)
+                : null);
         form.Show(this);
+    }
+
+    /// <summary>Historique Yahoo d'une action / ETF / indice pour la fiche, converti en euros comme les cours affichés.</summary>
+    private async Task<(IReadOnlyList<Candle> Candles, string Source)> LoadAssetCandlesInEurosAsync(
+        TraditionalAsset asset, int granularity, CancellationToken token)
+    {
+        var (interval, range) = granularity switch
+        {
+            <= 60 => ("1m", "1d"),
+            <= 300 => ("5m", "5d"),
+            <= 3600 => ("60m", "1mo"),
+            <= 21600 => ("1d", "6mo"),
+            _ => ("1d", "2y")
+        };
+        var (currency, candles) = await _assetClient.GetCandlesAsync(asset.Symbol, interval, range, token);
+        double Euros(double value) => TraditionalMarkets.ToEuros(value, currency, _eurUsd);
+        var converted = candles
+            .Where(candle => candle.Close > 0)
+            .Select(candle => new Candle(candle.UnixTime, Euros(candle.Low), Euros(candle.High), Euros(candle.Open), Euros(candle.Close), candle.Volume))
+            .ToList();
+        return (converted, "Yahoo Finance (converti en €)");
     }
 
     private void ResetPortfolioWithConfirmation()

@@ -19,6 +19,9 @@ internal sealed class PositionDetailsForm : Form
     private readonly Func<PaperPosition?> _positionProvider;
     private readonly Func<AnalysisResult?> _analysisProvider;
     private readonly Func<MarketQuote?>? _quoteProvider;
+    private readonly Func<LeveragedPosition?>? _leveragedProvider;
+    private readonly Func<string?>? _agentNote;
+    private readonly Func<int, int, CancellationToken, Task<(IReadOnlyList<Candle> Candles, string Source)>>? _candleLoader;
     private readonly bool _loadHistoryOnShown;
     private readonly ComboBox _period = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 170 };
     private readonly Label _headline = CreateLabel(18, FontStyle.Bold);
@@ -34,12 +37,18 @@ internal sealed class PositionDetailsForm : Form
         Func<PaperPosition?> positionProvider,
         Func<AnalysisResult?> analysisProvider,
         bool loadHistoryOnShown = true,
-        Func<MarketQuote?>? quoteProvider = null)
+        Func<MarketQuote?>? quoteProvider = null,
+        Func<LeveragedPosition?>? leveragedProvider = null,
+        Func<string?>? agentNote = null,
+        Func<int, int, CancellationToken, Task<(IReadOnlyList<Candle> Candles, string Source)>>? candleLoader = null)
     {
         _product = product;
         _positionProvider = positionProvider;
         _analysisProvider = analysisProvider;
         _quoteProvider = quoteProvider;
+        _leveragedProvider = leveragedProvider;
+        _agentNote = agentNote;
+        _candleLoader = candleLoader;
         _loadHistoryOnShown = loadHistoryOnShown;
         Text = $"Trader AI — Détail de {product}";
         Width = 1220;
@@ -171,7 +180,13 @@ internal sealed class PositionDetailsForm : Form
         {
             IReadOnlyList<Candle> candles;
             var source = "Coinbase OHLCV";
-            try
+            if (_candleLoader is not null)
+            {
+                // Actions, ETF, indices : cours Yahoo Finance convertis en euros par la fenêtre principale.
+                (candles, source) = await _candleLoader(choice.GranularitySeconds, choice.CandleCount, token);
+                if (candles.Count < 2) throw new InvalidDataException("Historique insuffisant.");
+            }
+            else try
             {
                 using var client = new CoinbasePublicClient();
                 candles = await client.GetCandlesAsync(
@@ -213,6 +228,11 @@ internal sealed class PositionDetailsForm : Form
     {
         var position = _positionProvider();
         var analysis = _analysisProvider();
+        if (position is null && _leveragedProvider?.Invoke() is { } leveraged)
+        {
+            ShowLeveraged(leveraged, analysis);
+            return;
+        }
         if (position is null)
         {
             var quote = _quoteProvider?.Invoke();
@@ -255,6 +275,30 @@ internal sealed class PositionDetailsForm : Form
             $"Ouverte depuis {FormatDuration(holding)}   •   dernier cours {position.LastQuoteAt.ToLocalTime():HH:mm:ss} ({position.QuoteSource})";
         _analysisDetails.Text = AnalysisText(analysis);
         _chart.UpdatePosition(position);
+    }
+
+    /// <summary>Position d'un compte à levier (agents IA ou démo) : sens, levier, protections et raison de l'agent.</summary>
+    private void ShowLeveraged(LeveragedPosition position, AnalysisResult? analysis)
+    {
+        var profit = position.UnrealizedProfitLoss;
+        var side = position.Side == TradeSide.Long ? "ACHAT" : "VENTE";
+        _headline.Text =
+            $"{position.Product}  •  {FormatSignedMoney(profit)}  ({position.ReturnOnMargin:+0.00 %;-0.00 %})  •  {position.Owner.ToUpperInvariant()} {side} x{position.Leverage:0}";
+        _headline.ForeColor = profit >= 0 ? Positive : Negative;
+        var holding = DateTimeOffset.UtcNow - position.OpenedAt;
+        var protections = position.StopPrice <= 0 && position.TargetPrice <= 0
+            ? "Sans stop ni objectif : sortie quand la tendance casse (règle de l'agent)."
+            : $"Stop : {FormatPrice(position.StopPrice)} €   •   Objectif : {FormatPrice(position.TargetPrice)} €";
+        var liquidation = position.Leverage > 1 ? $"   •   Liquidation : {FormatPrice(position.LiquidationPrice)} €" : "";
+        _positionDetails.Text =
+            $"Compte : {position.Owner} (argent fictif)   •   {side} x{position.Leverage:0}\n" +
+            $"Mise : {position.Margin:N2} €   •   Exposition : {position.Notional:N2} €   •   Frais d'entrée : {position.EntryFee:N2} €\n" +
+            $"Entrée : {FormatPrice(position.EntryPrice)} €   •   Cours : {FormatPrice(position.MarkPrice)} €{liquidation}\n" +
+            protections + "\n" +
+            $"Ouverte le {position.OpenedAt.ToLocalTime():dd/MM HH:mm} (depuis {FormatDuration(holding)})   •   dernier cours {position.LastUpdate.ToLocalTime():HH:mm:ss}";
+        var note = _agentNote?.Invoke();
+        _analysisDetails.Text = string.IsNullOrWhiteSpace(note) ? AnalysisText(analysis) : note + "\n\n" + AnalysisText(analysis);
+        _chart.UpdateEntry(position.EntryPrice);
     }
 
     private static string AnalysisText(AnalysisResult? analysis)
@@ -334,6 +378,7 @@ internal sealed class PositionDetailsForm : Form
         private string _period = "";
         private string _historySource = "historique public";
         private string? _error;
+        private double _entryOverride;
 
         public PriceEvolutionChart()
         {
@@ -354,6 +399,14 @@ internal sealed class PositionDetailsForm : Form
             _period = period;
             _historySource = source;
             _error = null;
+            Invalidate();
+        }
+
+        /// <summary>Ligne d'entrée d'une position à levier (pas de PaperPosition).</summary>
+        public void UpdateEntry(double entryPrice)
+        {
+            if (Math.Abs(_entryOverride - entryPrice) < 1e-12) return;
+            _entryOverride = entryPrice;
             Invalidate();
         }
 
@@ -402,6 +455,7 @@ internal sealed class PositionDetailsForm : Form
                 if (_position.TrailingStopPrice > 0) values.Add(_position.TrailingStopPrice);
                 values.Add(_position.CurrentPrice);
             }
+            else if (_entryOverride > 0) values.Add(_entryOverride);
             var minimum = values.Min();
             var maximum = values.Max();
             var padding = Math.Max((maximum - minimum) * 0.08, Math.Max(maximum * 0.002, 0.0000001));
@@ -448,6 +502,8 @@ internal sealed class PositionDetailsForm : Form
                 DrawReference(e.Graphics, plot, minimum, maximum, _position.TargetPrice, "Objectif", Positive, DashStyle.Dash, smallFont);
                 DrawReference(e.Graphics, plot, minimum, maximum, _position.CurrentPrice, "Cours", Foreground, DashStyle.Solid, smallFont);
             }
+            else if (_entryOverride > 0)
+                DrawReference(e.Graphics, plot, minimum, maximum, _entryOverride, "Entrée", Accent, DashStyle.Dash, smallFont);
         }
 
         private static void DrawReference(
