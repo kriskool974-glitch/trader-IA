@@ -65,8 +65,8 @@ internal static class Program
         if (!firstInstance)
         {
             MessageBox.Show(
-                "Trader IA est déjà ouvert. Fermez l’autre fenêtre avant de continuer.",
-                "Trader IA",
+                "Trader AI V2 est déjà ouvert. Fermez l’autre fenêtre avant de continuer.",
+                AppPaths.ProductName,
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
             return;
@@ -78,7 +78,7 @@ internal static class Program
             AppLog.Write(eventArgs.Exception, "Erreur d'interface non gérée");
             MessageBox.Show(
                 "Une erreur inattendue a été interceptée. Un journal local a été créé, puis l'application va se fermer proprement.",
-                "Trader IA — erreur",
+                "Trader AI V2 — erreur",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
             Application.Exit();

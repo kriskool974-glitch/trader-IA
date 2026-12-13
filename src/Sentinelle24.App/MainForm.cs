@@ -427,7 +427,7 @@ public sealed partial class MainForm : Form
             _riskSettings,
             (double)_recommendedOrderAmount.Value,
             _rotationGovernance);
-        Text = "Trader IA — crypto, actions, ETF, forex, indices, mini-contrats • agents IA • argent fictif";
+        Text = $"{AppPaths.ProductName} — conseil de plusieurs IA gratuites • crypto, actions, ETF, forex, indices • argent fictif";
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { /* icône par défaut */ }
         Width = 1660;
         Height = 1000;
@@ -525,7 +525,7 @@ public sealed partial class MainForm : Form
         KeyDown += OnKeyDown;
         FormClosing += OnFormClosing;
         RefreshPortfolio();
-        AppendJournal("Trader IA démarré. Bouclier Sentinelle actif, rotations intelligentes après coûts et modes réels verrouillés.");
+        AppendJournal($"{AppPaths.ProductName} démarré. Bouclier Sentinelle actif, rotations intelligentes après coûts et modes réels verrouillés.");
     }
 
     private void SetBusy(bool busy)
@@ -592,7 +592,7 @@ public sealed partial class MainForm : Form
         {
             _quoteTimer.Dispose();
             _analysisTimer.Dispose();
-            _analyst.Dispose();
+            _council.Dispose();
             _lifetimeCts.Cancel();
             _lifetimeCts.Dispose();
             _quoteRefreshGate.Dispose();

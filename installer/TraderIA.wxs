@@ -2,16 +2,16 @@
      Installation par utilisateur (sans droits administrateur), raccourcis Bureau et menu Démarrer.
      Construit par CONSTRUIRE_MSI_TRADER_IA.ps1 après PUBLIER_TRADER_IA.ps1. -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="Trader IA"
+  <Package Name="Trader AI V2 multi AI"
            Manufacturer="Christophe B."
-           Version="2.9.20"
+           Version="2.10.0"
            UpgradeCode="D40A40F9-456A-420D-8B77-F9AF317C0BD8"
            Scope="perUser"
            Language="1036"
            Codepage="1252"
            InstallerVersion="500">
-    <SummaryInformation Description="Trader IA — crypto, actions, ETF, matières premières, agents IA (argent fictif)" Manufacturer="Christophe B." />
-    <MajorUpgrade DowngradeErrorMessage="Une version plus récente de Trader IA est déjà installée." />
+    <SummaryInformation Description="Trader AI V2 multi AI — conseil multi-IA, crypto, actions, ETF, matières premières, agents IA (argent fictif)" Manufacturer="Christophe B." />
+    <MajorUpgrade DowngradeErrorMessage="Une version plus récente de Trader AI est déjà installée." />
     <MediaTemplate EmbedCab="yes" />
     <Icon Id="TraderIA.ico" SourceFile="..\src\Sentinelle24.App\TraderIA.ico" />
     <Property Id="ARPPRODUCTICON" Value="TraderIA.ico" />
@@ -30,18 +30,18 @@
     </ComponentGroup>
 
     <Component Id="Shortcuts" Directory="INSTALLFOLDER" Guid="725B4202-DDFD-43AC-8FE1-4EF72BF59997">
-      <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Trader IA"
-                Description="Trader IA — agents IA, argent fictif" Target="[INSTALLFOLDER]TraderIA.exe"
+      <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Trader AI V2 multi AI"
+                Description="Trader AI V2 — conseil multi-IA, argent fictif" Target="[INSTALLFOLDER]TraderIA.exe"
                 WorkingDirectory="INSTALLFOLDER" Icon="TraderIA.ico" />
-      <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="Trader IA"
-                Description="Trader IA — agents IA, argent fictif" Target="[INSTALLFOLDER]TraderIA.exe"
+      <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="Trader AI V2 multi AI"
+                Description="Trader AI V2 — conseil multi-IA, argent fictif" Target="[INSTALLFOLDER]TraderIA.exe"
                 WorkingDirectory="INSTALLFOLDER" Icon="TraderIA.ico" />
       <RemoveFolder Id="RemoveProgramsDir" Directory="ProgramsDir" On="uninstall" />
       <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
       <RegistryValue Root="HKCU" Key="Software\TraderIA" Name="installed" Type="integer" Value="1" KeyPath="yes" />
     </Component>
 
-    <Feature Id="Main" Title="Trader IA" Level="1">
+    <Feature Id="Main" Title="Trader AI V2 multi AI" Level="1">
       <ComponentGroupRef Id="AppFiles" />
       <ComponentRef Id="Shortcuts" />
     </Feature>
