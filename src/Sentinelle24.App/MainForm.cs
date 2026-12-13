@@ -427,7 +427,8 @@ public sealed partial class MainForm : Form
             _riskSettings,
             (double)_recommendedOrderAmount.Value,
             _rotationGovernance);
-        Text = $"{AppPaths.ProductName} — conseil de plusieurs IA gratuites • crypto, actions, ETF, forex, indices • argent fictif";
+        var version = typeof(MainForm).Assembly.GetName().Version;
+        Text = $"{AppPaths.ProductName} v{version?.ToString(3)} — conseil de plusieurs IA gratuites • crypto, actions, ETF, indices • argent fictif";
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { /* icône par défaut */ }
         Width = 1660;
         Height = 1000;
