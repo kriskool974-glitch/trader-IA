@@ -1187,14 +1187,23 @@ public sealed partial class MainForm
                 await FastTickAsync();
                 return;
             }
+#if !NEWUI
+            // (Trader IA 3 : inutile, les bougies de la période sont chargées juste après.)
+            await WaitForCoinbaseHistoryAsync(_lifetimeCts.Token);
             var candles = await _tradingClient.GetCandlesAsync(_quickProduct, 60, 180, _lifetimeCts.Token);
             if (_tickChart.Product == _quickProduct)
                 _tickChart.Seed(candles.Select(candle =>
                     (DateTimeOffset.FromUnixTimeSeconds(candle.UnixTime), candle.Close)));
+#endif
         }
         catch (OperationCanceledException)
         {
             return;
+        }
+        catch (Exception exception) when (IsCoinbaseLimit(exception))
+        {
+            // Trop de demandes : pause commune, le graphique se remplit avec les cours en direct.
+            PauseCoinbaseHistory();
         }
         catch (Exception exception)
         {
