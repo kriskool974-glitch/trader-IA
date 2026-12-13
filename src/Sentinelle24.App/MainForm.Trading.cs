@@ -555,7 +555,9 @@ public sealed partial class MainForm
                     _ => "Petits contrats sur les indices, l'or ou le pétrole"
                 });
         }
+#if !NEWUI
         Chip("📰  ACTUALITÉ", false, () => NavigateSidebar(NewsPageIndex), "Les nouvelles des marchés");
+#endif
         top.Controls.Add(categories, 0, 0);
 
         // Ligne 2 : tri et recherche dans la catégorie choisie.
@@ -1436,7 +1438,12 @@ public sealed partial class MainForm
             await SellProductAsync(_quickProduct, false);
             return;
         }
+#if NEWUI
+        await OpenQuickOrderWindowAsync(TradeSide.Short);
+        return;
+#else
         await QuickLeveragedAsync(TradeSide.Short);
+#endif
     }
 
     private async Task QuickCloseAsync()
@@ -1452,6 +1459,10 @@ public sealed partial class MainForm
 
     private async Task QuickBuyAsync()
     {
+#if NEWUI
+        // Trader IA 3 : fenêtre « avant d'acheter » avec l'effet du stop, de l'objectif et du levier.
+        await OpenQuickOrderWindowAsync(TradeSide.Long);
+#else
         if (QuickLeverage > 1)
         {
             await QuickLeveragedAsync(TradeSide.Long);
@@ -1476,6 +1487,7 @@ public sealed partial class MainForm
             return;
         }
         await ExecuteTicketAsync(request, plan, 0);
+#endif
     }
 
     // ---------------------------------------------------------------- Moniteur IA

@@ -72,9 +72,19 @@ public sealed partial class MainForm
         foreach (var mode in Enum.GetValues<ControlMode>())
         {
             var button = CreateButton(ControlModeLabel(mode), mode == _controlMode);
+#if NEWUI
+            // Largeur selon le texte : jamais coupé, même avec la mise à l'échelle de Windows.
+            button.AutoSize = true;
+            button.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            button.MinimumSize = new Size(0, 32);
+            button.Padding = new Padding(8, 0, 8, 0);
+#else
             button.AutoSize = false;
             button.Size = new Size(mode == ControlMode.ManualAssisted ? 200 : 150, 32);
+#endif
+#if !NEWUI
             button.Padding = Padding.Empty;
+#endif
             button.Margin = new Padding(0, 0, 6, 0);
             button.Tag = mode;
             _toolTip.SetToolTip(button, ControlModeHelp(mode));

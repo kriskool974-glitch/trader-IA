@@ -24,11 +24,14 @@ public sealed partial class MainForm
             BackColor = back,
             Padding = new Padding(20, 9, 14, 9)
         };
+#if NEWUI
+        // Trader IA 3 : les boutons de droite prennent juste leur place, le titre cède la sienne (rien de coupé).
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 68));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+#else
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 54));
-#if NEWUI
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 480));
-#else
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 250));
 #endif
 
@@ -63,7 +66,15 @@ public sealed partial class MainForm
             FlowDirection = FlowDirection.RightToLeft,
             Padding = new Padding(0, 14, 0, 0)
         };
+#if NEWUI
+        buttons.AutoSize = true;
+        buttons.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        buttons.Dock = DockStyle.Right;
+        var full = CreateButton("⛶");
+        _toolTip.SetToolTip(full, "Plein écran (F11)");
+#else
         var full = CreateButton("⛶  Plein écran");
+#endif
         full.Height = 38;
         full.Margin = new Padding(8, 0, 0, 0);
         full.Click += (_, _) => ToggleFullScreen();
@@ -75,9 +86,10 @@ public sealed partial class MainForm
 #if NEWUI
         // Trader IA 3 : l'arrêt d'urgence est toujours visible, tout à droite.
         _topEmergency = CreateButton("");
-        _topEmergency.AutoSize = false;
-        _topEmergency.Width = 220;
-        _topEmergency.Height = 38;
+        _topEmergency.AutoSize = true;
+        _topEmergency.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _topEmergency.MinimumSize = new Size(0, 38);
+        _topEmergency.Padding = new Padding(10, 0, 10, 0);
         _topEmergency.Margin = new Padding(8, 0, 0, 0);
         _topEmergency.ForeColor = Color.White;
         _topEmergency.Font = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold);

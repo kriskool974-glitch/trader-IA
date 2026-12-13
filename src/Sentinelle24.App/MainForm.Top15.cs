@@ -146,7 +146,11 @@ public sealed partial class MainForm
         _positionCards.CardClicked += card =>
         {
             if (card.Tag is PaperPosition position) OpenPositionDetails(position);
+#if NEWUI
+            else if (card.Tag is LeveragedPosition leveraged) OpenLeveragedPositionWindow(leveraged);
+#else
             else if (card.Tag is LeveragedPosition) { _accountTab = "Agents IA"; ShowPage(AccountsPageIndex); }
+#endif
         };
         var scroll = new PagedHost(_positionCards, CardListControl.RowHeight);
         layout.Controls.Add(scroll, 0, 2);
@@ -169,6 +173,19 @@ public sealed partial class MainForm
             position.ProfitLoss >= 0 ? Positive : Negative,
             $"{position.ProfitLossPercent:+0.00 %;-0.00 %}  •  investi {FormatMoney(position.Invested)}",
             (object)position)).ToList();
+#if NEWUI
+        // Trader IA 3 : aussi les positions de « Mon compte à levier ».
+        cards.AddRange(_demoLeverage.Positions.Select(position => new CardListControl.Card(
+            position.OpenedAt.ToLocalTime().ToString("HH:mm", culture),
+            $"{AssetDisplayName(position.Product)}   •   MON COMPTE À LEVIER • " +
+            $"{(position.Side == TradeSide.Long ? "ACHAT" : "VENTE")} x{position.Leverage:0}",
+            $"entrée {FormatPrice(position.EntryPrice)} €  •  stop {FormatPrice(position.StopPrice)} €  •  objectif {FormatPrice(position.TargetPrice)} €",
+            Gold,
+            FormatProfitLoss(position.UnrealizedProfitLoss),
+            position.UnrealizedProfitLoss >= 0 ? Positive : Negative,
+            "compte à levier (fictif)",
+            (object)position)));
+#endif
         cards.AddRange(_agentBook.Positions.Select(position => new CardListControl.Card(
             position.OpenedAt.ToLocalTime().ToString("HH:mm", culture),
             $"{position.Product.Replace("-EUR", "", StringComparison.OrdinalIgnoreCase)}   •   AGENTS IA • " +

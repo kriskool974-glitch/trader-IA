@@ -109,7 +109,10 @@ public sealed class PagedHost : Panel
             var perPage = RowsPerPage;
             var paged = pages > 1;
             _bar.Visible = paged;
-            _window.Height = paged ? perPage * _rowHeight + Math.Min(_padding, 4) : Math.Max(0, ClientSize.Height);
+            // Jamais par-dessus la barre de pages, même quand la place manque.
+            _window.Height = paged
+                ? Math.Min(perPage * _rowHeight + Math.Min(_padding, 4), Math.Max(0, ClientSize.Height - _bar.Height))
+                : Math.Max(0, ClientSize.Height);
             if (_content.Width != _window.ClientSize.Width) _content.Width = _window.ClientSize.Width;
             _content.Top = -_page * perPage * _rowHeight;
             if (paged)

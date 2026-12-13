@@ -28,9 +28,9 @@ public sealed partial class MainForm
     {
         var body = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, BackColor = Background };
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, _guideSeen ? 0 : 112));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 178));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 168));
         body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 300));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 268));
         body.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
         if (!_guideSeen) body.Controls.Add(BuildWelcomeGuide(), 0, 0);
 
@@ -52,9 +52,9 @@ public sealed partial class MainForm
         };
         _homePositions.CardClicked += card =>
         {
-            if (card.Tag is not string product) return;
-            _quickProduct = product;
-            ShowPage(QuickTradePageIndex);
+            // Clic : la fiche de la position (niveaux, résultat, fermer).
+            if (card.Tag is LeveragedPosition leveraged) OpenLeveragedPositionWindow(leveraged);
+            else if (card.Tag is PaperPosition spot) OpenPositionDetails(spot);
         };
         _homePositionsTitle = SectionTitle("MES POSITIONS OUVERTES");
         positionsCard.Controls.Add(new PagedHost(_homePositions, CardListControl.RowHeight));
@@ -199,21 +199,37 @@ public sealed partial class MainForm
             var votesText = new Label { Dock = DockStyle.Top, Height = 22, ForeColor = Foreground, Font = new Font("Segoe UI", 9.5f), Padding = new Padding(8, 3, 0, 0), AutoEllipsis = true };
             var reason = new Label { Dock = DockStyle.Fill, ForeColor = Foreground, Font = new Font("Segoe UI", 9.5f), Padding = new Padding(8, 2, 0, 0), AutoEllipsis = true };
             var reliability = new Label { Dock = DockStyle.Bottom, Height = 22, ForeColor = Gold, Font = new Font("Segoe UI", 9f), Padding = new Padding(8, 0, 0, 0), AutoEllipsis = true };
-            var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 40, BackColor = PanelColor2, Padding = new Padding(6, 4, 0, 0) };
-            var see = CreateButton("Voir le détail");
-            see.Height = 32;
-            see.Click += (_, _) => ShowPage(AdvicePageIndex);
-            var act = CreateButton("Agir → Mode rapide", true);
-            act.Height = 32;
+            var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 42, BackColor = PanelColor2, Padding = new Padding(6, 4, 0, 0), WrapContents = false };
+            // Acheter / Vendre ouvrent la fenêtre « avant d'acheter » (stop, objectif, levier visibles avant de confirmer).
+            var act = CreateButton("▲ Acheter", true);
+            act.AutoSize = true;
+            act.MinimumSize = new Size(0, 32);
+            var sell = CreateButton("▼ Vendre");
+            sell.AutoSize = true;
+            sell.MinimumSize = new Size(0, 32);
+            var chart = CreateButton("Graphique");
+            chart.AutoSize = true;
+            chart.MinimumSize = new Size(0, 32);
             var view = new OpportunityView(tile, title, verdict, votes, votesText, reason, reliability, act);
-            act.Click += (_, _) =>
+            act.Click += async (_, _) =>
+            {
+                if (!string.IsNullOrEmpty(view.Product))
+                    await OpenOrderWindowAsync(view.Product, TradeSide.Long, (double)_recommendedOrderAmount.Value, 1);
+            };
+            sell.Click += async (_, _) =>
+            {
+                if (!string.IsNullOrEmpty(view.Product))
+                    await OpenOrderWindowAsync(view.Product, TradeSide.Short, (double)_recommendedOrderAmount.Value, 1);
+            };
+            chart.Click += (_, _) =>
             {
                 if (string.IsNullOrEmpty(view.Product)) return;
                 _quickProduct = view.Product;
                 ShowPage(QuickTradePageIndex);
             };
-            buttons.Controls.Add(see);
             buttons.Controls.Add(act);
+            buttons.Controls.Add(sell);
+            buttons.Controls.Add(chart);
             tile.Controls.Add(reason);
             tile.Controls.Add(votesText);
             tile.Controls.Add(votes);
@@ -274,19 +290,21 @@ public sealed partial class MainForm
             foreach (var position in _portfolio.Positions)
             {
                 var result = position.CurrentPrice * position.Quantity - position.Invested;
-                cards.Add(PositionCard(position.Product, "Comptant", "ACHAT", position.Invested, result,
+                cards.Add(PositionCard(position.Product, "Mon compte", "ACHAT", position.Invested, result,
                     position.StopPrice, (position.StopPrice - position.EntryPrice) * position.Quantity,
-                    position.TargetPrice, (position.TargetPrice - position.EntryPrice) * position.Quantity));
+                    position.TargetPrice, (position.TargetPrice - position.EntryPrice) * position.Quantity,
+                    position.OpenedAt, position));
             }
-            foreach (var (book, label) in new[] { (_demoLeverage, "Levier"), (_agentBook, "Agents IA") })
+            foreach (var (book, label) in new[] { (_demoLeverage, "Mon compte à levier"), (_agentBook, "Agents IA") })
                 foreach (var position in book.Positions)
-                    cards.Add(PositionCard(position.Product, $"{label} x{position.Leverage:0}",
-                        position.Side == TradeSide.Long ? "ACHAT" : "VENTE", position.Margin, position.UnrealizedProfitLoss,
+                    cards.Add(PositionCard(position.Product, label,
+                        (position.Side == TradeSide.Long ? "ACHAT" : "VENTE") + $" x{position.Leverage:0}", position.Margin, position.UnrealizedProfitLoss,
                         position.StopPrice, position.Direction * (position.StopPrice - position.EntryPrice) * position.Quantity,
-                        position.TargetPrice, position.Direction * (position.TargetPrice - position.EntryPrice) * position.Quantity));
+                        position.TargetPrice, position.Direction * (position.TargetPrice - position.EntryPrice) * position.Quantity,
+                        position.OpenedAt, position));
             _homePositions.SetCards(cards);
             if (_homePositionsTitle is not null)
-                _homePositionsTitle.Text = $"MES POSITIONS OUVERTES ({cards.Count})  •  clic : Mode rapide pour la suivre ou la fermer";
+                _homePositionsTitle.Text = $"MES POSITIONS OUVERTES ({cards.Count})  •  clic sur une position : sa fiche (niveaux, résultat, fermer)";
         }
 
         if (_homePilotLine is not null && !_homePilotLine.IsDisposed)
@@ -331,19 +349,21 @@ public sealed partial class MainForm
     }
 
     private CardListControl.Card PositionCard(string product, string account, string side, double stake, double result,
-        double stop, double stopResult, double target, double targetResult)
+        double stop, double stopResult, double target, double targetResult, DateTimeOffset openedAt, object position)
     {
         var name = AssetDisplayName(product);
         var stopText = stop > 0 ? $"stop {FormatPrice(stop)} € ({FormatProfitLoss(stopResult)})" : "pas de stop";
         var targetText = target > 0 ? $"objectif {FormatPrice(target)} € ({FormatProfitLoss(targetResult)})" : "pas d'objectif";
+        // Heure courte à gauche (rien de coupé) ; le compte passe sous le résultat.
         return new CardListControl.Card(
-            account,
+            openedAt.ToLocalTime().ToString("HH:mm", CultureInfo.CurrentCulture),
             $"{name}  •  {side}  •  mise {FormatMoney(stake)}",
             $"{stopText}   •   {targetText}",
-            side == "ACHAT" ? Positive : Negative,
+            side.StartsWith("ACHAT", StringComparison.Ordinal) ? Positive : Negative,
             FormatProfitLoss(result),
             result >= 0 ? Positive : Negative,
-            "résultat") { Tag = product };
+            account,
+            position);
     }
 
     /// <summary>Les 3 marchés où les agents sont le plus d'accord (achetables d'abord, ouverts d'abord).</summary>
@@ -420,8 +440,7 @@ public sealed partial class MainForm
             view.Reliability.Text = count == 0
                 ? "Fiabilité : pas encore assez d'avis vérifiés"
                 : $"Fiabilité des agents qui votent : {judged.Sum(record => record.Correct) / (double)count:P0} de bons avis ({count} vérifiés)";
-            view.Act.Enabled = true;
-            view.Act.Text = open ? "Agir → Mode rapide" : "Voir le graphique";
+            view.Act.Enabled = open;
         }
     }
 

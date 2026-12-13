@@ -307,7 +307,7 @@ public sealed partial class MainForm
             ("☷  MES POSITIONS", 7),
             ("▦  PORTEFEUILLES", AccountsPageIndex),
             ("▥  TOP 15", Top15CardsPageIndex),
-            ("📰  ACTUALITÉ", NewsPageIndex),
+            // Actualité retirée du menu (Christophe : pas utile) ; les nouvelles nourrissent toujours les agents.
             ("▲  ÉQUIPE IA", TeamPageIndex),
             ("◎  MONITEUR IA", MonitorPageIndex),
             ("⚠  ALERTES", 3),
