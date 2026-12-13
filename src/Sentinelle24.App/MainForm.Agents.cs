@@ -123,7 +123,8 @@ public sealed partial class MainForm
             DailyCloses(product),
             AnalystOpinion(product),
             crowd.FearGreed,
-            crowd.Funding);
+            crowd.Funding,
+            TrendHoldFor(product));
         var weights = _agentLearning.Weights();
         var council = AgentCouncil.Evaluate(context, weights);
         // Pyramide : spécialistes → chef de la classe d'actifs → stratège → gardien du risque.
@@ -143,6 +144,44 @@ public sealed partial class MainForm
     private readonly Dictionary<string, (IReadOnlyList<double> Closes, DateTimeOffset At)> _dailyCloses =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _dailyLoading = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (IReadOnlyList<Candle> Candles, DateTimeOffset At)> _trendCandles = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _trendLoading = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Règle V2 (BTC, ETH) : état de la détention filtrée sur les bougies de 6 h closes. Historique public Coinbase
+    /// d'environ 500 jours, rechargé toutes les 30 minutes en arrière-plan (une nouvelle bougie toutes les 6 h).
+    /// </summary>
+    private TrendHoldState? TrendHoldFor(string product)
+    {
+        if (!TrendHold.IsValidated(product)) return null;
+        var now = DateTimeOffset.UtcNow;
+        var cached = _trendCandles.TryGetValue(product, out var entry) ? entry : default;
+        if ((cached.Candles is null || now - cached.At > TimeSpan.FromMinutes(30)) && _trendLoading.Add(product))
+            _ = LoadTrendCandlesAsync(product);
+        return cached.Candles is null ? null : TrendHold.Evaluate(product, cached.Candles, now);
+    }
+
+    private async Task LoadTrendCandlesAsync(string product)
+    {
+        try
+        {
+            var to = DateTimeOffset.UtcNow;
+            var candles = await _tradingClient.GetCandleHistoryAsync(product, TrendHold.GranularitySeconds,
+                to.AddDays(-TrendHold.HistoryDays), to, _lifetimeCts.Token);
+            if (candles.Count >= TrendHold.MinimumCandles) _trendCandles[product] = (candles, DateTimeOffset.UtcNow);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            AppLog.Write(exception, "Historique 6 h " + product);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            _trendLoading.Remove(product);
+        }
+    }
 
     /// <summary>
     /// Clôtures journalières pour l'agent tendance de fond : renvoie le cache (6 h) et lance le
@@ -262,7 +301,9 @@ public sealed partial class MainForm
             .OrderByDescending(pair => Math.Abs(pair.Value.FinalScore))
             .Select(pair => pair.Key)
             .Take(4);
-        return _favoriteProducts.OrderBy(product => TraditionalMarkets.TryGet(product, out _) ? 1 : 0)
+        // BTC et ETH d'abord : ce sont les seuls marchés où l'agent trader achète (règle 6 h validée).
+        return TrendHold.ValidatedProducts
+            .Concat(_favoriteProducts.OrderBy(product => TraditionalMarkets.TryGet(product, out _) ? 1 : 0))
             .Concat(promising)
             .Concat(_tickers.OrderByDescending(ticker => ticker.Volume24hEuros).Take(10).Select(ticker => ticker.Product))
             .Where(Open)
@@ -330,15 +371,28 @@ public sealed partial class MainForm
                 }
                 else
                 {
-                    var entry = intent.Side == TradeSide.Long ? quote.Ask : quote.Bid;
-                    var direction = intent.Side == TradeSide.Long ? 1 : -1;
-                    var (stopFraction, targetFraction) = _agentTraderSettings.ProtectionFor(DailyVolatility(product), _portfolio.Costs.RoundTripRate);
-                    var stop = entry * (1 - direction * stopFraction);
-                    var target = entry * (1 + direction * targetFraction);
-                    var margin = _agentTraderSettings.MarginFor(_agentBook.Equity, stopFraction, _portfolio.Costs.RoundTripRate);
-                    if (_agentBook.TryOpen(product, intent.Side, margin, _agentTraderSettings.Leverage,
-                            quote.Bid, quote.Ask, stop, target, now, "Agents IA", out var opened, out _) && opened is not null)
-                        AppendJournal($"Agents IA : {SideLabel(intent.Side)} x{opened.Leverage:0} {product} à {FormatPrice(opened.EntryPrice)} €, mise {FormatMoney(margin)}, stop {stopFraction:P1}, objectif {targetFraction:P1} — {intent.Reason}");
+                    if (TrendHold.IsValidated(product))
+                    {
+                        // Règle 6 h telle que validée : achat sans levier, sans objectif ni stop ; sortie quand la tendance casse.
+                        // Mise : un quart du capital fictif du compte (au plus le disponible).
+                        var holdMargin = Math.Round(Math.Min(_agentBook.Cash * 0.95, Math.Max(20, _agentBook.Equity * 0.25)), 2);
+                        if (_agentBook.TryOpen(product, TradeSide.Long, holdMargin, 1, quote.Bid, quote.Ask, 0, 0, now,
+                                "Agents IA", out var held, out _) && held is not null)
+                            AppendJournal($"Agents IA : achat x1 {product} à {FormatPrice(held.EntryPrice)} €, mise {FormatMoney(holdMargin)}, " +
+                                          $"sans objectif ni stop (règle 6 h : sortie quand la tendance casse) — {intent.Reason}");
+                    }
+                    else
+                    {
+                        var entry = intent.Side == TradeSide.Long ? quote.Ask : quote.Bid;
+                        var direction = intent.Side == TradeSide.Long ? 1 : -1;
+                        var (stopFraction, targetFraction) = _agentTraderSettings.ProtectionFor(DailyVolatility(product), _portfolio.Costs.RoundTripRate);
+                        var stop = entry * (1 - direction * stopFraction);
+                        var target = entry * (1 + direction * targetFraction);
+                        var margin = _agentTraderSettings.MarginFor(_agentBook.Equity, stopFraction, _portfolio.Costs.RoundTripRate);
+                        if (_agentBook.TryOpen(product, intent.Side, margin, _agentTraderSettings.Leverage,
+                                quote.Bid, quote.Ask, stop, target, now, "Agents IA", out var opened, out _) && opened is not null)
+                            AppendJournal($"Agents IA : {SideLabel(intent.Side)} x{opened.Leverage:0} {product} à {FormatPrice(opened.EntryPrice)} €, mise {FormatMoney(margin)}, stop {stopFraction:P1}, objectif {targetFraction:P1} — {intent.Reason}");
+                    }
                 }
                 _agentLastTrade[product] = now;
                 _agentStatuses[product] = AgentTrader.Explain(EvaluateAgents(product), product, _agentBook,

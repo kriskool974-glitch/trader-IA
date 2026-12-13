@@ -238,6 +238,37 @@ la détention pendant les fortes hausses (tranche 3). C'est une protection, pas 
 | Cassure + filtre SMA 200 sur ETH 6 h : PROMETTEUR_A_CONFIRMER | **Confirmé** (découpages 40 % et 50 %), FRAGILE avec 30 % |
 | Les ordres limite ajoutent quelques points et font rater des départs | **Confirmé** : en général quelques points de plus, parfois moins |
 
+## Choix de la taille de bougie (complément du 13/12/2026)
+
+Bougies de 2 h, 4 h, 8 h et 12 h fabriquées à partir des bougies d'1 h Coinbase (2018 → 12/12/2026), même méthode, mêmes frais
+(1,3 % l'aller-retour), achat au marché. Net hors échantillon, contre la détention, pour les 3 découpages (30 % / 40 % / 50 %) :
+
+| Bougies | BTC détention filtrée | ETH détention filtrée |
+|---|---|---|
+| 2 h | +99 / −1 / +4 % (dét. +403 / +28 / +121 %) : PERDANT ou FRAGILE | +340 / +64 / +35 % : bat la détention |
+| 4 h | +295 / +132 / +109 % : 2 fois sur 3 sous la détention | +608 / +46 / +44 % : bat la détention |
+| **6 h** | **+462 / +190 / +188 %** : bat la détention 3 fois sur 3 | **+848 / +137 / +93 %** : bat la détention 3 fois sur 3 |
+| 8 h | +462 / +69 / +152 % : bat la détention 3 fois sur 3 | +788 / +70 / +68 % : bat la détention 3 fois sur 3 |
+| 12 h | +1 049 / +156 / +151 % : bat la détention 3 fois sur 3 | +939 / +114 / +95 % : bat la détention 3 fois sur 3 |
+| 1 j | +830 / +133 / +158 % : bat la détention, trop peu de trades | +431 / +39 / +3 % : moins bien que la détention avec le découpage 50 % |
+
+Lecture : en dessous de 6 h, les frais reprennent le dessus sur BTC ; de 6 h à 12 h, c'est une zone stable (pas un pic isolé dû au hasard).
+**6 h est retenu** : meilleur résultat d'ensemble sur les deux cryptos, perte max la plus faible avec le découpage principal (BTC 50 %, ETH 45 %),
+assez de trades pour juger, et c'est une taille de bougie fournie directement par Coinbase.
+Les chiffres en 6 h diffèrent un peu du tableau principal (bougies recomposées à partir de l'1 h) : même conclusion.
+
+## Branché sur l'agent trader (Trader AI V2, argent fictif)
+
+- `TrendHold.cs` : la règle évaluée sur les bougies de 6 h **closes** (la bougie en cours est ignorée), avec environ 500 jours d'historique
+  public Coinbase. Les réglages (SMA 100 ou 200, hystérésis 0 ou 2 %) sont choisis comme dans la validation : meilleur résultat net
+  sur l'historique disponible.
+- L'agent « tendance de fond » donne cet avis sur BTC et ETH. Sur les autres marchés il garde l'ancienne règle, pour information.
+- L'agent trader, sur les cryptos : **achat seul, uniquement BTC-EUR et ETH-EUR**, sans levier (x1), sans objectif ni stop serré
+  (c'est ce qui a été validé), mise d'un quart du capital fictif ; sortie quand la clôture 6 h casse sous la moyenne. Plus aucune vente
+  à découvert sur crypto, plus aucun achat sur les autres cryptos. Actions, ETF et indices : comportement inchangé.
+- Le veto du gardien du risque, la pause, l'arrêt d'urgence et le verrou du trading réel restent actifs.
+- Autotests : `TrendHoldTests.cs` (cas « V2 6 h : … »).
+
 ## Suite proposée (non faite ici)
 
 - Faire tourner en **argent fictif** la détention filtrée par la tendance (SMA 100, hystérésis 2 %, bougies de 6 h) et la cassure

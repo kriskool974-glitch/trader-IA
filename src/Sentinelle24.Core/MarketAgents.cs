@@ -37,7 +37,8 @@ public sealed record AgentContext(
     IReadOnlyList<double>? DailyCloses = null,
     AgentOpinion? Analyst = null,
     double? FearGreed = null,
-    double? FundingRate = null);
+    double? FundingRate = null,
+    TrendHoldState? TrendHold = null);
 
 /// <param name="EntryBlocked">Veto du gardien du risque ou marché fermé : aucune nouvelle entrée.</param>
 public sealed record AgentVerdict(
@@ -198,8 +199,19 @@ public static class AgentCouncil
     /// famille de règles restée gagnante après frais sur 2 ans pour BTC, ETH et SOL (achat + vente),
     /// sans preuve d'avantage durable. Il donne le sens du courant, pas le moment d'entrer.
     /// </summary>
+    /// <summary>Début des avis de la tendance de fond donnés par la règle 6 h (et non par la moyenne journalière).</summary>
+    public const string TrendHoldPrefix = "Tendance 6 h";
+
     internal static AgentOpinion DeepTrend(AgentContext context)
     {
+        // Trader AI V2 : sur BTC et ETH, la tendance de fond suit la détention filtrée en bougies de 6 h (validée hors échantillon).
+        if (TrendHold.IsValidated(context.Product) && context.TrendHold is { } hold)
+        {
+            var where = $"clôture 6 h {hold.Gap:+0.0 %;-0.0 %} par rapport à sa moyenne ({hold.Parameters})";
+            return hold.InMarket
+                ? new AgentOpinion(DeepTrendAgent, AgentStance.Buy, 0.6, $"{TrendHoldPrefix} haussière : {where}. Règle : rester investi.")
+                : new AgentOpinion(DeepTrendAgent, AgentStance.Sell, 0.5, $"{TrendHoldPrefix} cassée : {where}. Règle : hors marché.");
+        }
         var closes = context.DailyCloses?.Where(price => double.IsFinite(price) && price > 0).ToList();
         if (closes is null || closes.Count < 60)
             return new AgentOpinion(DeepTrendAgent, AgentStance.Neutral, 0, "Historique journalier pas encore chargé.", Abstains: true);
@@ -592,6 +604,10 @@ public static class AgentTrader
         {
             // Pas de sortie sur simple changement d'avis avant la durée minimale (stop et objectif restent actifs).
             if (now - existing.OpenedAt < settings.EffectiveMinimumHold) return null;
+            // BTC/ETH : on attend que l'historique 6 h soit chargé avant de juger une sortie.
+            if (TrendHold.IsValidated(product) &&
+                DeepTrendOpinion(verdict)?.Reason.StartsWith(AgentCouncil.TrendHoldPrefix, StringComparison.Ordinal) != true)
+                return null;
             // Sortie seulement quand la tendance de fond se retourne ; indécise = on garde.
             var flipped = existing.Side == TradeSide.Long ? direction < 0 : direction > 0;
             return flipped
@@ -599,6 +615,12 @@ public static class AgentTrader
                 : null;
         }
         if (verdict.EntryBlocked || direction == 0) return null;
+        // Cryptos (V2) : achat seul, et seulement sur les marchés où la règle 6 h a été validée.
+        // L'avis doit venir de la règle 6 h elle-même (pas de la moyenne journalière tant que l'historique 6 h n'est pas chargé).
+        if (!TraditionalMarkets.TryGet(product, out _) &&
+            (direction < 0 || !TrendHold.IsValidated(product) ||
+             !DeepTrendOpinion(verdict)!.Reason.StartsWith(AgentCouncil.TrendHoldPrefix, StringComparison.Ordinal)))
+            return null;
         if (book.Positions.Count >= settings.MaximumPositions) return null;
         if (lastTradeOnProduct is { } last && now - last < settings.EffectiveCooldown) return null;
         var reason = DeepTrendOpinion(verdict)!.Reason;
@@ -629,7 +651,10 @@ public static class AgentTrader
             -1 => "Tendance de fond BAISSIÈRE",
             _ => deep is null ? "Tendance de fond pas encore chargée" : "Tendance de fond indécise"
         };
-        const string nextTrigger = "entrée quand la tendance de fond est nette (journalier)";
+        var crypto = !TraditionalMarkets.TryGet(product, out _);
+        var nextTrigger = crypto
+            ? "achat quand la clôture 6 h repasse au-dessus de sa moyenne (BTC, ETH)"
+            : "entrée quand la tendance de fond est nette (journalier)";
         var existing = book.Positions.FirstOrDefault(position =>
             position.Product.Equals(product, StringComparison.OrdinalIgnoreCase));
         if (existing is not null)
@@ -656,6 +681,12 @@ public static class AgentTrader
                 $"Trade récent sur ce marché : pause encore {Math.Max(1, (int)Math.Ceiling(remaining.TotalMinutes))} min.",
                 nextTrigger, false, false, gap);
         }
+        if (crypto && !TrendHold.IsValidated(product))
+            return new AgentWatchStatus(product, score, "OBSERVATION",
+                $"Marché non validé : l'agent trader n'achète que BTC et ETH (règle 6 h). {others}", nextTrigger, false, false, 1);
+        if (crypto && direction < 0)
+            return new AgentWatchStatus(product, score, "HORS MARCHÉ",
+                $"{deep!.Reason} {others}", nextTrigger, false, false, 1);
         if (direction != 0)
             return new AgentWatchStatus(product, score, direction > 0 ? "ENTRE À L'ACHAT" : "ENTRE EN VENTE",
                 $"{trend} : l'agent trader suit son sens. {others}", nextTrigger, false, true, 0);

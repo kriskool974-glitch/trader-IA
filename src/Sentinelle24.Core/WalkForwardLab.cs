@@ -179,6 +179,25 @@ public static class WalkForwardLab
     private sealed record Run(double[] Equity, int Trades, int Exposed, int MissedEntries);
 
     /// <summary>
+    /// Choix des réglages comme dans la validation ancrée, mais pour l'usage en direct : la variante de la famille
+    /// au meilleur rendement net (frais compris) sur [warmup, fin) ; égalité = la première variante. Renvoie −1 si trop court.
+    /// </summary>
+    public static int ChooseVariant(StrategyFamily family, IReadOnlyList<Candle> candles, LabCosts costs, int warmup = 210)
+    {
+        if (family.Variants.Count == 0 || candles.Count - warmup < 50) return -1;
+        var best = -1;
+        var bestReturn = double.NegativeInfinity;
+        for (var v = 0; v < family.Variants.Count; v++)
+        {
+            var signal = family.Variants[v].Rule(candles);
+            var decision = Enumerable.Range(0, candles.Count).Select(i => i > 0 && signal[i - 1]).ToArray();
+            var run = Simulate(candles, decision, warmup, candles.Count, costs, false);
+            if (run.Equity[^1] > bestReturn + 1e-12) { bestReturn = run.Equity[^1]; best = v; }
+        }
+        return best;
+    }
+
+    /// <summary>
     /// Rejoue les bougies [start, end) : investedWanted[i] est la décision prise à la clôture de i − 1,
     /// exécutée à l'ouverture de i. Achat au marché (frais preneur + glissement) ou ordre limite au prix de
     /// la clôture précédente (frais maker, rempli seulement si le prix y redescend pendant la bougie, sinon
