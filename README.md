@@ -65,3 +65,6 @@ L'exécutable est produit dans `src/Sentinelle24.App/bin/Release/net8.0-windows/
 - `src/Sentinelle24.Core` : moteur (prévisions, consensus multi-source, agents IA, risques, backtest, Coinbase).
 - `src/Sentinelle24.App` : interface (Marchés, Mode rapide, Moniteur IA, Comptes, ticket d'ordre SL/TP).
 - `src/Sentinelle24.SelfTest` : autotests.
+
+Recherche : `docs/LABO.md`, `docs/AGENTS_BANC.md` et, pour la V2, `docs/V2_STRATEGIES.md`
+(validation walk-forward ancrée hors échantillon, `Core/WalkForwardLab.cs`, commande `--v2` du ResearchRunner).

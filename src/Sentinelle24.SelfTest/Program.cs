@@ -1067,6 +1067,61 @@ using (var coinbaseConsensus = JsonDocument.Parse(
               .Any(r => r.Strategy.StartsWith("Validation glissante", StringComparison.Ordinal)),
         "Labo : validation glissante (choix sur 1 an, test sur les 90 jours suivants), aucun trade avant la 1re fenêtre");
 }
+// --- Trader IA V2 : validation walk-forward ancrée (hors échantillon, sans lecture du futur) ---
+{
+    Check(WalkForwardLab.Judge(29, 5.0, 0, 1) == WalkForwardVerdict.NonConcluant &&
+          WalkForwardLab.Judge(30, -0.01, -0.5, 1) == WalkForwardVerdict.Perdant &&
+          WalkForwardLab.Judge(40, 0.2, 0.5, 1) == WalkForwardVerdict.Fragile &&
+          WalkForwardLab.Judge(40, 0.6, 0.5, 0.4) == WalkForwardVerdict.Fragile &&
+          WalkForwardLab.Judge(40, 0.6, 0.5, 0.6) == WalkForwardVerdict.PrometteurAConfirmer &&
+          WalkForwardVerdict.PrometteurAConfirmer.Label() == "PROMETTEUR_A_CONFIRMER",
+        "V2 : verdicts NON_CONCLUANT (< 30 trades), PERDANT, FRAGILE (instable ou sous la détention), PROMETTEUR_A_CONFIRMER");
+
+    var v2Flat = Enumerable.Range(0, 300).Select(i => new Candle(1_700_000_000L + i * 86_400L, 99, 101, 100, 100, 1)).ToList();
+    var v2Hold = WalkForwardLab.BuyAndHold(v2Flat, 0, v2Flat.Count, LabCosts.Taker);
+    Check(Math.Abs(v2Hold.NetReturn - ((1 - 0.006) * (1 - 0.0005) / (1 + 0.0005) * (1 - 0.006) - 1)) < 1e-12,
+        "V2 : la simple détention paie aussi un aller-retour au comptant (≈ 1,3 %)");
+
+    var v2Step = v2Flat.Take(250).Append(new Candle(v2Flat[250].UnixTime, 99, 102, 100, 101, 1)).ToList();
+    Check(WalkForwardLab.TrendFilteredHold(v2Step, 100, 0)[250] && !WalkForwardLab.TrendFilteredHold(v2Step, 100, 0.02)[250],
+        "V2 : détention filtrée par la tendance, l'hystérésis de 2 % évite d'entrer sur un écart de 1 % au-dessus de la SMA");
+
+    // Signal à la clôture de k, exécution à l'ouverture de k + 1 : un saut de prix entre les deux n'est jamais capturé.
+    var v2Gap = Enumerable.Range(0, 1000).Select(i =>
+        i <= 900 ? new Candle(1_700_000_000L + i * 21_600L, 99, 101, 100, 100, 1)
+                 : new Candle(1_700_000_000L + i * 21_600L, 119, 121, 120, 120, 1)).ToList();
+    var v2OneShot = new StrategyFamily("test", new[] { new StrategyVariant("k=900", c => Enumerable.Range(0, c.Count).Select(i => i == 900).ToArray()) });
+    var v2GapResult = WalkForwardLab.Validate(v2OneShot, "TEST", "6 h", v2Gap, LabCosts.Taker);
+    Check(v2GapResult.Trades == 1 && v2GapResult.NetReturn < 0 && v2GapResult.NetReturn > -0.014 &&
+          v2GapResult.Verdict == WalkForwardVerdict.NonConcluant,
+        "V2 : signal calculé à la clôture, exécuté à l'ouverture suivante (le saut de +20 % n'est pas capturé, seuls les frais restent)");
+
+    // Aucune lecture du futur : changer la dernière tranche ne change ni les choix ni les résultats des tranches précédentes.
+    var v2Rng = new Random(24);
+    var v2Price = 100.0;
+    var v2Walk = Enumerable.Range(0, 1500).Select(i =>
+    {
+        var open = v2Price;
+        v2Price *= 1 + 0.03 * (v2Rng.NextDouble() - 0.48);
+        return new Candle(1_700_000_000L + i * 21_600L, Math.Min(open, v2Price) * 0.99, Math.Max(open, v2Price) * 1.01, open, v2Price, 1);
+    }).ToList();
+    var v2Bounds = WalkForwardLab.SliceBounds(v2Walk.Count, WalkForwardLab.DefaultInitialTrainingFraction, WalkForwardLab.DefaultSlices);
+    var v2Changed = v2Walk.Take(v2Bounds[^2]).Concat(v2Walk.Skip(v2Bounds[^2]).Select(c =>
+        new Candle(c.UnixTime, c.Low * 3, c.High * 3, c.Open * 3, c.Close * 3, c.Volume))).ToList();
+    var v2Family = WalkForwardLab.DefaultFamilies[0];
+    var v2A = WalkForwardLab.Validate(v2Family, "TEST", "6 h", v2Walk, LabCosts.Taker);
+    var v2B = WalkForwardLab.Validate(v2Family, "TEST", "6 h", v2Changed, LabCosts.Taker);
+    Check(Enumerable.Range(0, v2A.Slices.Count - 1).All(s =>
+              v2A.Slices[s].ChosenParameters == v2B.Slices[s].ChosenParameters &&
+              Math.Abs(v2A.Slices[s].NetReturn - v2B.Slices[s].NetReturn) < 1e-12) &&
+          v2A.OutOfSampleStartUtc == v2Walk[v2Bounds[0]].UtcTime &&
+          v2A.Slices.All(s => s.TrainingStartUtc == v2A.Slices[0].TrainingStartUtc) &&
+          v2A.Slices.Zip(v2A.Slices.Skip(1)).All(p => p.First.TestEndUtc < p.Second.TestStartUtc),
+        "V2 : walk-forward ancré (début d'apprentissage fixe), tranches successives, le futur ne change jamais le passé");
+
+    Check(WalkForwardLab.LastContiguousSegment(v2Flat.Take(10).Concat(v2Flat.Skip(100)).ToList(), 7 * 86_400L).Count == 200,
+        "V2 : un marché retiré puis recoté (trou de plus de 7 jours) : seule la dernière période continue est gardée");
+}
 // --- Banc d'essai des agents (rejoués heure par heure, frais du comptant) ---
 {
     Check(AgentLab.Hold(new[] { 0, 1, 0, 0, -1, 0, 1 }, false).SequenceEqual(new[] { 0, 1, 1, 1, 0, 0, 1 }) &&
