@@ -63,6 +63,7 @@ public sealed partial class MainForm
         _quoteTimer.Tick += async (_, _) => await RefreshTickersAsync(false);
         _quoteTimer.Tick += async (_, _) => await RefreshAssetsAsync(false);
         LoadLeverageState();
+        LoadVetoJournal();
     }
 
     private void DisposeTrading()

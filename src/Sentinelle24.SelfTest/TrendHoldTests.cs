@@ -63,5 +63,57 @@ static class TrendHoldTests
         check(exit is { Close: true } && exit.PositionId == position!.Id, "V2 6 h : tendance cassée → sortie");
         var wait = AgentTrader.Decide(Verdict("BTC-EUR", null), "BTC-EUR", book, AgentTraderSettings.Active, now, null);
         check(wait is null, "V2 6 h : pas de sortie sur la moyenne journalière avant le chargement 6 h");
+
+        RunVeto(check);
+    }
+
+    static LlmCouncilVerdict Council(DateTimeOffset at, params AgentStance[] votes) =>
+        LlmCouncilVote.Combine("BTC-EUR", votes.Select((vote, i) => (
+            (LlmProvider)((int)LlmProvider.Gemini + i), $"IA {i}", "m",
+            (LlmAdvice?)new LlmAdvice("BTC-EUR", vote, 0.8, "test", Array.Empty<string>(), "", at, "m"), "")).ToList(), at);
+
+    /// <summary>Veto des IA en observation : il note, il ne bloque rien.</summary>
+    static void RunVeto(Action<bool, string> check)
+    {
+        var t0 = new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
+        check(AiVetoJournal.WouldVeto(Council(t0, AgentStance.Sell, AgentStance.Sell)) &&
+              !AiVetoJournal.WouldVeto(Council(t0, AgentStance.Sell, AgentStance.Buy)) &&
+              !AiVetoJournal.WouldVeto(Council(t0, AgentStance.Buy, AgentStance.Buy)) &&
+              !AiVetoJournal.WouldVeto(Council(t0, AgentStance.Sell, AgentStance.Neutral)),
+            "Veto IA : seulement une majorité claire pour vendre (désaccord ou égalité = pas de veto)");
+
+        var journal = new AiVetoJournal();
+        var vetoed = journal.RecordEntry("BTC-EUR", t0, 50_000, Council(t0, AgentStance.Sell, AgentStance.Sell));
+        var pending = journal.RecordEntry("ETH-EUR", t0, 2_000, null);
+        check(vetoed.Advice == ShadowVetoAdvice.Veto && pending.Advice == ShadowVetoAdvice.Pending &&
+              journal.PendingProducts.SequenceEqual(new[] { "ETH-EUR" }),
+            "Veto IA : avis noté à l'achat, ou en attente s'il n'y en a pas");
+        var early = journal.ResolveAdvice("ETH-EUR", null, t0.AddMinutes(10));
+        var later = journal.ResolveAdvice("ETH-EUR", Council(t0.AddMinutes(12), AgentStance.Buy, AgentStance.Neutral), t0.AddMinutes(12));
+        check(early.Count == 0 && later is [{ Advice: ShadowVetoAdvice.NoVeto }], "Veto IA : l'avis arrivé après l'achat est rattaché");
+        var lateJournal = new AiVetoJournal();
+        lateJournal.RecordEntry("BTC-EUR", t0, 1, null);
+        check(lateJournal.ResolveAdvice("BTC-EUR", null, t0.AddMinutes(31)) is [{ Advice: ShadowVetoAdvice.NoAdvice }],
+            "Veto IA : sans avis en 30 min, l'achat n'est pas compté");
+
+        var trades = new[]
+        {
+            new LeveragedTrade("BTC-EUR", TradeSide.Long, 1, 250, 50_000, 45_000, -26, LeveragedExitReason.AgentDecision, t0, t0.AddDays(3), "Agents IA"),
+            new LeveragedTrade("ETH-EUR", TradeSide.Long, 1, 250, 2_000, 2_400, 48, LeveragedExitReason.AgentDecision, t0, t0.AddDays(9), "Agents IA"),
+        };
+        var done = journal.Reconcile(trades);
+        var summary = journal.Summary();
+        check(done.Count == 2 && journal.Reconcile(trades).Count == 0 &&
+              summary is { Entries: 2, Vetoes: 1, ClosedVetoes: 1, VetoesThatAvoidedLoss: 1 } &&
+              Math.Abs(summary.LossAvoided - 26) < 1e-9 && summary.GainMissed == 0 && summary.NetEffect > 0 &&
+              journal.Describe().Contains("perte évitée", StringComparison.Ordinal),
+            "Veto IA : résultat réel rattaché, bilan perte évitée / gain raté");
+        var copy = new AiVetoJournal();
+        copy.Import(journal.Export());
+        check(copy.Summary() == summary, "Veto IA : le journal se sauvegarde et se relit");
+
+        var english = LlmAnalystPrompt.Parse("BTC-EUR", "{\"avis\":\"ACHAT\",\"confidence\":72,\"resume\":\"ok\"}", t0, "m");
+        check(english is { Stance: AgentStance.Buy } && Math.Abs(english.Confidence - 0.72) < 1e-9,
+            "IA : la confiance en anglais (« confidence ») est lue");
     }
 }

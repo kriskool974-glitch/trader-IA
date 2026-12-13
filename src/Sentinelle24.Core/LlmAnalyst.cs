@@ -149,7 +149,8 @@ public static class LlmAnalystPrompt
             };
             if (stance is null) return null;
             double confidence = 0;
-            if (root.TryGetProperty("confiance", out var confidenceElement))
+            // Certaines IA (Llama, Groq) répondent « confidence » en anglais : accepté aussi.
+            if (root.TryGetProperty("confiance", out var confidenceElement) || root.TryGetProperty("confidence", out confidenceElement))
             {
                 if (confidenceElement.ValueKind == JsonValueKind.Number) confidence = confidenceElement.GetDouble();
                 else if (confidenceElement.ValueKind == JsonValueKind.String &&

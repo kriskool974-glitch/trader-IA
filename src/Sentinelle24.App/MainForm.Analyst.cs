@@ -297,6 +297,8 @@ public sealed partial class MainForm
         };
         _quickCouncilPanel.Controls.Add(_quickCouncilBody);
         _quickCouncilPanel.Controls.Add(_quickCouncilTitle);
+        // La hauteur suit le texte réellement affiché (lignes longues repliées) : plus rien n'est coupé.
+        _quickCouncilPanel.Resize += (_, _) => FitQuickCouncilHeight();
         UpdateQuickCouncil();
         return _quickCouncilPanel;
     }
@@ -309,12 +311,24 @@ public sealed partial class MainForm
         _quickCouncilTitle.Text = title;
         _quickCouncilTitle.ForeColor = color;
         _quickCouncilBody.Text = string.Join("\n", lines);
-        var height = 22 + 12 + Math.Max(1, lines.Count) * 18;
+        // Détail complet (résumés et risques entiers) au survol.
+        _toolTip.SetToolTip(_quickCouncilBody, string.Join("\n", CouncilCard(_quickProduct, DateTimeOffset.UtcNow, full: true).Lines));
+        FitQuickCouncilHeight();
+    }
+
+    private void FitQuickCouncilHeight()
+    {
+        if (_quickCouncilPanel is null || _quickCouncilPanel.IsDisposed || _quickCouncilBody is null) return;
+        var width = Math.Max(120, _quickCouncilPanel.ClientSize.Width - _quickCouncilPanel.Padding.Horizontal - 4);
+        var text = string.IsNullOrEmpty(_quickCouncilBody.Text) ? " " : _quickCouncilBody.Text;
+        var measured = TextRenderer.MeasureText(text, _quickCouncilBody.Font, new Size(width, int.MaxValue),
+            TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl);
+        var height = Math.Min(22 + _quickCouncilPanel.Padding.Vertical + measured.Height + 6, 260);
         if (_quickCouncilPanel.Height != height) _quickCouncilPanel.Height = height;
     }
 
     /// <summary>Titre (verdict), couleur et lignes de l'encart : accord, désaccord, puis une ligne par IA.</summary>
-    private (string Title, Color Color, List<string> Lines) CouncilCard(string product, DateTimeOffset now)
+    private (string Title, Color Color, List<string> Lines) CouncilCard(string product, DateTimeOffset now, bool full = false)
     {
         var lines = new List<string>();
         if (!AiAssistVisible)
@@ -348,8 +362,9 @@ public sealed partial class MainForm
             var advice = member.Advice;
             if (advice is not null && member.Fresh)
             {
-                var text = $"• {name} : {LlmCouncilVote.Label(advice.Stance)} {advice.Confidence.ToString("P0", culture)} — {Shorten(advice.Summary, 80)}";
-                if (!string.IsNullOrWhiteSpace(advice.Risk)) text += $" • risque : {Shorten(advice.Risk, 50)}";
+                // Encart compact : résumé court ; le texte entier (avec le risque) est dans l'info-bulle.
+                var text = $"• {name} : {LlmCouncilVote.Label(advice.Stance)} {advice.Confidence.ToString("P0", culture)} — {Shorten(advice.Summary, full ? 400 : 60)}";
+                if (full && !string.IsNullOrWhiteSpace(advice.Risk)) text += $" • risque : {advice.Risk}";
                 lines.Add(text);
             }
             else

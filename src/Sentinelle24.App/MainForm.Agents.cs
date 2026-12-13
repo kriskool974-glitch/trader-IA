@@ -35,6 +35,71 @@ public sealed partial class MainForm
     private static string LeverageStatePath => Path.Combine(
         AppPaths.DataRoot, "leverage-v1.json");
 
+    // Trader AI V2 : droit de veto des IA en observation (ne change aucun ordre).
+    private static string VetoJournalPath => Path.Combine(AppPaths.DataRoot, "veto-ia-observation.json");
+    private readonly AiVetoJournal _vetoJournal = new();
+
+    private void LoadVetoJournal()
+    {
+        try
+        {
+            if (File.Exists(VetoJournalPath))
+                _vetoJournal.Import(JsonSerializer.Deserialize<List<ShadowVetoEntry>>(File.ReadAllText(VetoJournalPath), JsonFiles.Compact));
+        }
+        catch (Exception exception)
+        {
+            AppLog.Write(exception, "Lecture du veto des IA (observation)");
+        }
+    }
+
+    private void SaveVetoJournal()
+    {
+        if (CaptureMode) return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(VetoJournalPath)!);
+            var temporary = VetoJournalPath + ".tmp";
+            File.WriteAllText(temporary, JsonSerializer.Serialize(_vetoJournal.Export(), JsonFiles.Indented));
+            File.Move(temporary, VetoJournalPath, true);
+        }
+        catch (Exception exception)
+        {
+            AppLog.Write(exception, "Sauvegarde du veto des IA (observation)");
+        }
+    }
+
+    /// <summary>
+    /// Veto en observation : complète l'avis des IA sur les achats récents et le résultat des achats revendus,
+    /// et l'écrit dans le journal. Les ordres de l'agent trader ne changent pas.
+    /// </summary>
+    private void UpdateVetoObservation(DateTimeOffset now)
+    {
+        var changed = false;
+        foreach (var product in _vetoJournal.PendingProducts.ToList())
+        {
+            var verdict = _council.Enabled ? _council.Verdict(product, now) : null;
+            foreach (var entry in _vetoJournal.ResolveAdvice(product, verdict, now))
+            {
+                changed = true;
+                AppendJournal(entry.Advice switch
+                {
+                    ShadowVetoAdvice.Veto => $"Veto des IA (observation) : les IA auraient BLOQUÉ l'achat {entry.Product} à {FormatPrice(entry.EntryPrice)} € — {entry.AiSummary}",
+                    ShadowVetoAdvice.NoVeto => $"Veto des IA (observation) : les IA n'auraient pas bloqué l'achat {entry.Product} — {entry.AiSummary}",
+                    _ => $"Veto des IA (observation) : pas d'avis des IA à temps pour l'achat {entry.Product} (non compté)."
+                });
+            }
+        }
+        foreach (var entry in _vetoJournal.Reconcile(_agentBook.Trades))
+        {
+            changed = true;
+            if (entry.Advice == ShadowVetoAdvice.Veto)
+                AppendJournal($"Veto des IA (observation) : l'achat {entry.Product} que les IA auraient bloqué est revendu, " +
+                              $"résultat {FormatProfitLoss(entry.NetProfitLoss ?? 0)} ({((entry.NetProfitLoss ?? 0) < 0 ? "veto utile" : "veto nuisible")}). " +
+                              _vetoJournal.Describe());
+        }
+        if (changed) SaveVetoJournal();
+    }
+
     private sealed record LeverageFileState(LeveragedBookState Demo, LeveragedBookState Agents, bool AgentTradingEnabled,
         AgentLearningState? Learning = null, string? AgentProfile = null, List<string>? Favorites = null, bool GuideSeen = false,
         string? ControlMode = null);
@@ -378,8 +443,16 @@ public sealed partial class MainForm
                         var holdMargin = Math.Round(Math.Min(_agentBook.Cash * 0.95, Math.Max(20, _agentBook.Equity * 0.25)), 2);
                         if (_agentBook.TryOpen(product, TradeSide.Long, holdMargin, 1, quote.Bid, quote.Ask, 0, 0, now,
                                 "Agents IA", out var held, out _) && held is not null)
+                        {
+                            // Veto en observation : on note l'avis des IA ; sans avis récent, on leur en demande un tout de suite.
+                            var aiVerdict = _council.Enabled ? _council.Verdict(product, now) : null;
+                            var noted = _vetoJournal.RecordEntry(product, held.OpenedAt, held.EntryPrice, aiVerdict);
+                            if (noted.Advice == ShadowVetoAdvice.Pending && _council.Enabled)
+                                _council.Request(product, () => BuildAnalystBrief(product), true, now);
+                            SaveVetoJournal();
                             AppendJournal($"Agents IA : achat x1 {product} à {FormatPrice(held.EntryPrice)} €, mise {FormatMoney(holdMargin)}, " +
                                           $"sans objectif ni stop (règle 6 h : sortie quand la tendance casse) — {intent.Reason}");
+                        }
                     }
                     else
                     {
@@ -399,6 +472,7 @@ public sealed partial class MainForm
                     _agentTraderSettings, now, now, trading);
                 SaveLeverageState();
             }
+            UpdateVetoObservation(now);
             _agentStatusesAt = now;
             RefreshAgentLiveFeed();
         }
