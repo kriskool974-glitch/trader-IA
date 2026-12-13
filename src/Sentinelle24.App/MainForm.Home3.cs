@@ -1,4 +1,4 @@
-#if NEWUI
+﻿#if NEWUI
 using System.Globalization;
 using Sentinelle24.Core;
 
@@ -26,13 +26,14 @@ public sealed partial class MainForm
 
     private Control BuildPortfolioHomePage()
     {
-        var body = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, BackColor = Background };
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, _guideSeen ? 0 : 112));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 168));
+        // Tient en entier sur un écran 1080 p avec la barre des tâches : marge basse pour ne jamais rogner la ligne du pilote.
+        var body = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, BackColor = Background, Padding = new Padding(0, 0, 0, 24) };
+        // Le guide en 4 étapes reste dans Aide (« Revoir le guide ») : l'accueil garde la place pour les positions.
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 176));
         body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 268));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
-        if (!_guideSeen) body.Controls.Add(BuildWelcomeGuide(), 0, 0);
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 246));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
 
         // 1 et 2 : l'argent, puis les portefeuilles.
         var money = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, BackColor = Background, Margin = new Padding(0, 0, 12, 8) };
@@ -120,7 +121,7 @@ public sealed partial class MainForm
         var head = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 26, WrapContents = false, BackColor = PanelColor };
         head.Controls.Add(new Label { Text = "MON ARGENT, TOUS COMPTES", AutoSize = true, ForeColor = Muted, Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold), Margin = new Padding(0, 3, 0, 0) });
         head.Controls.Add(Badge("FICTIF", false));
-        _homeTotal = new Label { Dock = DockStyle.Top, Height = 58, ForeColor = Gold, Font = new Font("Segoe UI Semibold", 30f, FontStyle.Bold), AutoEllipsis = true };
+        _homeTotal = new Label { Dock = DockStyle.Top, Height = 50, ForeColor = Gold, Font = new Font("Segoe UI Semibold", 26f, FontStyle.Bold), AutoEllipsis = true };
         _homeToday = new Label { Dock = DockStyle.Top, Height = 24, Font = new Font("Segoe UI", 11f), AutoEllipsis = true };
         _homeSince = new Label { Dock = DockStyle.Top, Height = 24, Font = new Font("Segoe UI", 11f), AutoEllipsis = true };
         _homeInvested = new Label { Dock = DockStyle.Top, Height = 24, ForeColor = Muted, Font = new Font("Segoe UI", 9.5f), AutoEllipsis = true };
@@ -193,8 +194,8 @@ public sealed partial class MainForm
         {
             var tile = new Panel { Dock = DockStyle.Fill, BackColor = PanelColor2, Margin = new Padding(0, 0, 10, 0), Padding = new Padding(14, 8, 10, 8) };
             var accent = new Panel { Dock = DockStyle.Left, Width = 5, BackColor = Muted };
-            var title = new Label { Dock = DockStyle.Top, Height = 28, ForeColor = Foreground, Font = new Font("Segoe UI Semibold", 13f, FontStyle.Bold), AutoEllipsis = true, Padding = new Padding(8, 0, 0, 0) };
-            var verdict = new Label { Dock = DockStyle.Top, Height = 36, Font = new Font("Segoe UI Semibold", 17f, FontStyle.Bold), AutoEllipsis = true, Padding = new Padding(8, 0, 0, 0) };
+            var title = new Label { Dock = DockStyle.Top, Height = 26, ForeColor = Foreground, Font = new Font("Segoe UI Semibold", 12f, FontStyle.Bold), AutoEllipsis = true, Padding = new Padding(8, 0, 0, 0) };
+            var verdict = new Label { Dock = DockStyle.Top, Height = 32, Font = new Font("Segoe UI Semibold", 15f, FontStyle.Bold), AutoEllipsis = true, Padding = new Padding(8, 0, 0, 0) };
             var votes = new VoteBar { Dock = DockStyle.Top, Height = 12, Margin = new Padding(8, 0, 0, 0) };
             var votesText = new Label { Dock = DockStyle.Top, Height = 22, ForeColor = Foreground, Font = new Font("Segoe UI", 9.5f), Padding = new Padding(8, 3, 0, 0), AutoEllipsis = true };
             var reason = new Label { Dock = DockStyle.Fill, ForeColor = Foreground, Font = new Font("Segoe UI", 9.5f), Padding = new Padding(8, 2, 0, 0), AutoEllipsis = true };

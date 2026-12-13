@@ -1,4 +1,4 @@
-using Sentinelle24.Core;
+﻿using Sentinelle24.Core;
 
 namespace Sentinelle24.App;
 
@@ -143,8 +143,20 @@ public sealed partial class MainForm
 
     private void ShowWelcomeGuideAgain()
     {
+#if NEWUI
+        // Trader IA 3 : le guide s'ouvre ici, l'accueil garde sa place pour l'argent et les positions.
+        if (ButtonTestMode) return;
+        MessageBox.Show(this,
+            "1. ACCUEIL : ton argent sur tous les comptes, tes portefeuilles et tes positions ouvertes.\n\n" +
+            "2. Plus bas, les 3 meilleures occasions selon les agents IA, avec leurs votes et leur fiabilité.\n\n" +
+            "3. Clique Acheter ou Vendre : une fenêtre montre la mise, le levier, le stop loss et le take profit avant de confirmer.\n\n" +
+            "4. Clique une position pour voir sa fiche et la fermer.\n\n" +
+            "Tout est en argent fictif. Le compte Coinbase réel reste verrouillé.",
+            "Trader IA 3 en 4 étapes", MessageBoxButtons.OK, MessageBoxIcon.Information);
+#else
         _guideSeen = false;
         ShowPage(SimpleHomePageIndex);
+#endif
     }
 
     private void ApplyMenuHelp()
