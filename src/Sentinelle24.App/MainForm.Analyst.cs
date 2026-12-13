@@ -339,7 +339,7 @@ public sealed partial class MainForm
         {
             var waiting = _councilState.Members.Where(member => member.Enabled).ToList();
             lines.Add(waiting.Count == 0
-                ? "Aucune IA active. Paramètres → « Conseil multi-IA » : Gemini, Mistral, Groq ou Ollama, gratuits."
+                ? "Aucune IA active. Paramètres → « Conseil multi-IA » : Gemini, Mistral, Groq, OpenRouter ou Ollama, gratuits."
                 : string.Join(" • ", waiting.Select(member => $"{LabelOf(member.Provider)} : " +
                     CouncilMemberState(Enum.Parse<LlmProvider>(member.Provider), now))));
             return ("CONSEIL MULTI-IA : éteint", Muted, lines);
@@ -714,6 +714,16 @@ public sealed partial class MainForm
                 var chosen = Pick(models, GeminiBackend.PickModel(models));
                 return (models, chosen, $"Clé valide, {models.Count} modèle(s) Gemini. Modèle : {chosen}.");
             }
+            case LlmProvider.OpenRouter:
+            {
+                var start = wanted.Length > 0 && LlmProviderCatalog.IsFreeOpenRouterModel(wanted) ? wanted : info.DefaultModel;
+                using var backend = (OpenAiCompatibleBackend)LlmProviderCatalog.CreateBackend(provider, key, start);
+                await backend.CheckKeyAsync(timeout.Token);
+                var models = (await backend.ListModelsAsync(timeout.Token)).Where(LlmProviderCatalog.IsFreeOpenRouterModel).ToList();
+                if (models.Count == 0) models = info.SuggestedModels.ToList();
+                var chosen = Pick(models);
+                return (models, chosen, $"Clé valide, {models.Count} modèle(s) gratuit(s). Modèle : {chosen}.");
+            }
             case LlmProvider.Mistral or LlmProvider.Groq:
             {
                 using var backend = (OpenAiCompatibleBackend)LlmProviderCatalog.CreateBackend(provider, key, info.DefaultModel);
@@ -762,6 +772,8 @@ public sealed partial class MainForm
         "• Gemini : aistudio.google.com/apikey → « Créer une clé API » (commence par AIza…). Environ 20 avis par jour.\n" +
         "• Mistral : console.mistral.ai → offre « Experiment » gratuite → « API Keys » → « Create new key ».\n" +
         "• Groq : console.groq.com/keys → « Create API Key » (commence par gsk_…).\n" +
+        "• OpenRouter : openrouter.ai/keys → « Create Key » (commence par sk-or-…). Seuls les modèles gratuits « :free » sont utilisés, " +
+        "environ 50 avis par jour, aucun crédit à acheter.\n" +
         "• Ollama (IA locale, sans compte ni quota) : installe Ollama depuis ollama.com, puis dans un terminal :\n" +
         "   ollama pull llama3.1:8b\n" +
         "   Laisse Ollama lancé, puis « Tester » : les modèles installés apparaissent.\n\n" +

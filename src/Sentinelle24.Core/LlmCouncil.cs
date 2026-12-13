@@ -29,6 +29,7 @@ public static class LlmProviderCatalog
 {
     public const string MistralBaseUrl = "https://api.mistral.ai/v1/";
     public const string GroqBaseUrl = "https://api.groq.com/openai/v1/";
+    public const string OpenRouterBaseUrl = "https://openrouter.ai/api/v1/";
     public const string OllamaDefaultUrl = "http://localhost:11434/";
 
     public static IReadOnlyList<LlmProviderInfo> All { get; } = new[]
@@ -42,6 +43,11 @@ public static class LlmProviderCatalog
         new LlmProviderInfo(LlmProvider.Groq, "Groq", "IA Groq", NeedsKey: true, Free: true,
             "https://console.groq.com/keys", "llama-3.3-70b-versatile", new[] { "llama-3.3-70b-versatile", "llama-3.1-8b-instant" },
             TimeSpan.FromMinutes(1), 200, "Modèles ouverts très rapides ; quotas quotidiens gratuits."),
+        // OpenRouter : seulement les modèles « :free » (gratuits, environ 50 requêtes par jour sans crédit acheté).
+        new LlmProviderInfo(LlmProvider.OpenRouter, "OpenRouter (modèles gratuits)", "IA OpenRouter", NeedsKey: true, Free: true,
+            "https://openrouter.ai/keys", "meta-llama/llama-3.3-70b-instruct:free",
+            new[] { "meta-llama/llama-3.3-70b-instruct:free", "deepseek/deepseek-chat-v3-0324:free", "mistralai/mistral-small-3.2-24b-instruct:free" },
+            TimeSpan.FromMinutes(3), 40, "Accès à des modèles gratuits (Llama, DeepSeek, Qwen…) ; environ 50 avis par jour."),
         new LlmProviderInfo(LlmProvider.Ollama, "Ollama (IA locale)", "IA locale", NeedsKey: false, Free: true,
             "https://ollama.com/download", "llama3.1:8b", new[] { "llama3.1:8b", "qwen2.5:7b", "mistral:7b" },
             TimeSpan.FromSeconds(30), 2_000, "Tourne sur ton PC, sans compte ni quota ; il faut lancer Ollama et télécharger un modèle."),
@@ -60,26 +66,39 @@ public static class LlmProviderCatalog
         LlmProvider.Claude => new ClaudeBackend(RequireKey(key, provider), model),
         LlmProvider.Mistral => new OpenAiCompatibleBackend("Mistral", MistralBaseUrl, RequireKey(key, provider), model),
         LlmProvider.Groq => new OpenAiCompatibleBackend("Groq", GroqBaseUrl, RequireKey(key, provider), model),
+        LlmProvider.OpenRouter => new OpenAiCompatibleBackend("OpenRouter", OpenRouterBaseUrl, RequireKey(key, provider), RequireFree(model),
+            jsonMode: false),
         LlmProvider.Ollama => new OllamaBackend(model, ollamaUrl),
         _ => throw new ArgumentOutOfRangeException(nameof(provider))
     };
+
+    /// <summary>OpenRouter : on refuse tout modèle payant (seuls les identifiants finissant par « :free » sont gratuits).</summary>
+    public static bool IsFreeOpenRouterModel(string? model) =>
+        !string.IsNullOrWhiteSpace(model) && model.Trim().EndsWith(":free", StringComparison.OrdinalIgnoreCase);
+
+    private static string RequireFree(string model) =>
+        IsFreeOpenRouterModel(model) ? model.Trim() : throw new ArgumentException("OpenRouter : seuls les modèles gratuits (« :free ») sont acceptés.", nameof(model));
 
     private static string RequireKey(string? key, LlmProvider provider) =>
         string.IsNullOrWhiteSpace(key) ? throw new ArgumentException($"Clé {Get(provider).Label} manquante.", nameof(key)) : key.Trim();
 }
 
 /// <summary>
-/// Fournisseurs à l'API « chat/completions » compatible OpenAI : Mistral et Groq (offres gratuites avec clé).
+/// Fournisseurs à l'API « chat/completions » compatible OpenAI : Mistral, Groq et OpenRouter (offres gratuites avec clé).
 /// </summary>
 public sealed class OpenAiCompatibleBackend : ILlmBackend
 {
     private readonly HttpClient _http;
     private readonly string _key;
     private readonly string _baseUrl;
+    private readonly bool _jsonMode;
 
-    public OpenAiCompatibleBackend(string providerName, string baseUrl, string key, string model, HttpClient? http = null)
+    /// <param name="jsonMode">Demande une réponse JSON stricte (« response_format ») ; désactivé pour OpenRouter,
+    /// dont beaucoup de modèles gratuits refusent ce paramètre (la consigne demande déjà du JSON).</param>
+    public OpenAiCompatibleBackend(string providerName, string baseUrl, string key, string model, HttpClient? http = null, bool jsonMode = true)
     {
         ProviderName = providerName;
+        _jsonMode = jsonMode;
         _baseUrl = baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/";
         if (!Uri.TryCreate(_baseUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
             throw new ArgumentException("L'adresse du fournisseur doit être en HTTPS.", nameof(baseUrl));
@@ -91,20 +110,19 @@ public sealed class OpenAiCompatibleBackend : ILlmBackend
     public string ProviderName { get; }
     public string Model { get; }
 
-    public static object BuildPayload(string model, string system, string user) => new
+    public static object BuildPayload(string model, string system, string user, bool jsonMode = true)
     {
-        model,
-        messages = new object[] { new { role = "system", content = system }, new { role = "user", content = user } },
-        temperature = 0.2,
-        max_tokens = 1024,
-        response_format = new { type = "json_object" }
-    };
+        var messages = new object[] { new { role = "system", content = system }, new { role = "user", content = user } };
+        return jsonMode
+            ? new { model, messages, temperature = 0.2, max_tokens = 1024, response_format = new { type = "json_object" } }
+            : new { model, messages, temperature = 0.2, max_tokens = 1024 };
+    }
 
     public async Task<string> CompleteAsync(string system, string user, CancellationToken token)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, _baseUrl + "chat/completions")
         {
-            Content = new StringContent(JsonSerializer.Serialize(BuildPayload(Model, system, user)), Encoding.UTF8, "application/json")
+            Content = new StringContent(JsonSerializer.Serialize(BuildPayload(Model, system, user, _jsonMode)), Encoding.UTF8, "application/json")
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _key);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
@@ -123,6 +141,18 @@ public sealed class OpenAiCompatibleBackend : ILlmBackend
         var body = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
         ThrowForStatus(ProviderName, response.StatusCode);
         return ParseModelList(body);
+    }
+
+    /// <summary>
+    /// Vérifie la clé sans consommer d'avis (OpenRouter : GET key ; la liste des modèles y est publique
+    /// et ne prouverait pas que la clé est bonne).
+    /// </summary>
+    public async Task CheckKeyAsync(CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, _baseUrl + "key");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _key);
+        using var response = await _http.SendAsync(request, token).ConfigureAwait(false);
+        ThrowForStatus(ProviderName, response.StatusCode);
     }
 
     public static IReadOnlyList<string> ParseModelList(string json)

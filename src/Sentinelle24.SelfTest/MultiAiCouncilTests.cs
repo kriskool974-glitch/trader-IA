@@ -75,9 +75,37 @@ static class MultiAiCouncilTests
 
         // --- Catalogue et clients ---
         check(LlmProviderCatalog.All.Where(info => info.Free).Select(info => info.Provider).OrderBy(p => p)
-                  .SequenceEqual(new[] { LlmProvider.Gemini, LlmProvider.Mistral, LlmProvider.Groq, LlmProvider.Ollama }.OrderBy(p => p)) &&
-              !LlmProviderCatalog.Get(LlmProvider.Ollama).NeedsKey,
-            "Conseil multi-IA : Gemini, Mistral, Groq et Ollama sont gratuits ; Ollama sans clé");
+                  .SequenceEqual(new[] { LlmProvider.Gemini, LlmProvider.Mistral, LlmProvider.Groq, LlmProvider.Ollama, LlmProvider.OpenRouter }.OrderBy(p => p)) &&
+              !LlmProviderCatalog.Get(LlmProvider.Ollama).NeedsKey && LlmProviderCatalog.Get(LlmProvider.OpenRouter).NeedsKey,
+            "Conseil multi-IA : Gemini, Mistral, Groq, OpenRouter et Ollama sont gratuits ; Ollama sans clé");
+
+        // --- OpenRouter : uniquement des modèles gratuits ---
+        var openRouterInfo = LlmProviderCatalog.Get(LlmProvider.OpenRouter);
+        check(LlmProviderCatalog.IsFreeOpenRouterModel(openRouterInfo.DefaultModel) &&
+              openRouterInfo.SuggestedModels.All(LlmProviderCatalog.IsFreeOpenRouterModel) &&
+              !LlmProviderCatalog.IsFreeOpenRouterModel("openai/gpt-4o") && !LlmProviderCatalog.IsFreeOpenRouterModel(""),
+            "OpenRouter : seuls les modèles « :free » sont proposés");
+        var paidRefused = false;
+        try { LlmProviderCatalog.CreateBackend(LlmProvider.OpenRouter, "sk-or-test", "openai/gpt-4o").Dispose(); }
+        catch (ArgumentException) { paidRefused = true; }
+        check(paidRefused, "OpenRouter : un modèle payant est refusé");
+        var plainPayload = JsonSerializer.Serialize(OpenAiCompatibleBackend.BuildPayload("m:free", "sys", "user", jsonMode: false));
+        check(!plainPayload.Contains("response_format") && plainPayload.Contains("\"system\""),
+            "OpenRouter : pas de « response_format » (refusé par beaucoup de modèles gratuits)");
+        var fixedOpenRouter = LlmCouncilStore.Normalize(new LlmCouncilFileState(LlmCouncilStore.CurrentVersion,
+            new[] { new LlmCouncilMemberSettings("OpenRouter", true, "openai/gpt-4o", 40, default, 0) }));
+        check(fixedOpenRouter.For(LlmProvider.OpenRouter).Model == openRouterInfo.DefaultModel,
+            "OpenRouter : un modèle payant enregistré est remplacé par le modèle gratuit");
+        var keyHandler = new CouncilStubHandler(HttpStatusCode.Unauthorized, "{}");
+        using (var openRouter = new OpenAiCompatibleBackend("OpenRouter", LlmProviderCatalog.OpenRouterBaseUrl, "sk-or-bad", "m:free",
+                   new HttpClient(keyHandler), jsonMode: false))
+        {
+            var refusedKey = false;
+            try { openRouter.CheckKeyAsync(CancellationToken.None).GetAwaiter().GetResult(); }
+            catch (LlmCallException exception) { refusedKey = exception.BadKey; }
+            check(refusedKey && keyHandler.LastUrl == "https://openrouter.ai/api/v1/key" && keyHandler.LastAuthorization == "Bearer sk-or-bad",
+                "OpenRouter : clé vérifiée sur /key sans consommer d'avis ; clé refusée reconnue");
+        }
 
         var payload = JsonSerializer.Serialize(OpenAiCompatibleBackend.BuildPayload("mistral-small-latest", "sys", "user"));
         check(payload.Contains("\"json_object\"") && payload.Contains("\"system\"") && payload.Contains("mistral-small-latest"),

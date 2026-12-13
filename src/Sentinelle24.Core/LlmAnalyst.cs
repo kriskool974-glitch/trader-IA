@@ -18,7 +18,8 @@ public enum LlmProvider
     // V2 multi-IA : ajoutés à la fin pour garder la valeur des fournisseurs déjà enregistrés.
     Mistral,
     Groq,
-    Ollama
+    Ollama,
+    OpenRouter
 }
 
 /// <summary>Ce que l'agent analyste reçoit pour juger un marché (aucune donnée de compte réel).</summary>

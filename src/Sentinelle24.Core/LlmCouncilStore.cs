@@ -76,10 +76,13 @@ public static class LlmCouncilStore
                 try { url = OllamaBackend.NormalizeUrl(saved.OllamaUrl); }
                 catch (ArgumentException) { url = LlmProviderCatalog.OllamaDefaultUrl; }
             }
+            var model = string.IsNullOrWhiteSpace(saved.Model) ? info.DefaultModel : saved.Model.Trim();
+            // OpenRouter : jamais de modèle payant, même si le fichier a été modifié à la main.
+            if (info.Provider == LlmProvider.OpenRouter && !LlmProviderCatalog.IsFreeOpenRouterModel(model)) model = info.DefaultModel;
             members.Add(new LlmCouncilMemberSettings(
                 info.Provider.ToString(),
                 saved.Enabled,
-                string.IsNullOrWhiteSpace(saved.Model) ? info.DefaultModel : saved.Model.Trim(),
+                model,
                 Math.Clamp(saved.DailyLimit <= 0 ? info.DefaultDailyLimit : saved.DailyLimit, 1, 5_000),
                 saved.UsageDay,
                 Math.Max(0, saved.Used),

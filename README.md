@@ -38,6 +38,7 @@ Ton ancien réglage (`analyste-v1.json` + `analyste.key`) est repris automatique
 | Google Gemini | gratuit (≈ 20 avis/jour) | https://aistudio.google.com/apikey → « Créer une clé API » (commence par `AIza`) |
 | Mistral AI | gratuit (offre « Experiment ») | https://console.mistral.ai/api-keys → « Create new key » |
 | Groq | gratuit (quotas par jour) | https://console.groq.com/keys → « Create API Key » (commence par `gsk_`) |
+| OpenRouter | gratuit (modèles « :free », environ 50 avis par jour) | https://openrouter.ai/keys → « Create Key » (commence par `sk-or-`) ; l'appli n'utilise que les modèles gratuits |
 | Ollama (IA locale) | gratuit, sans compte ni clé | voir ci-dessous |
 | Claude (Anthropic) | **payant**, facultatif | https://console.anthropic.com/ |
 
