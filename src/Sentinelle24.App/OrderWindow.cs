@@ -1,5 +1,4 @@
-﻿#if NEWUI
-using System.Drawing.Drawing2D;
+﻿using System.Drawing.Drawing2D;
 using System.Globalization;
 using Sentinelle24.Core;
 
@@ -372,4 +371,3 @@ internal sealed class LevelsChart : Control
         TextRenderer.DrawText(g, arrow, small, new Point(14, Height - 22), Color.FromArgb(244, 178, 42));
     }
 }
-#endif

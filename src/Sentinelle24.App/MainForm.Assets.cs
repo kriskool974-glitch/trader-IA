@@ -1,4 +1,4 @@
-using Sentinelle24.Core;
+﻿using Sentinelle24.Core;
 
 namespace Sentinelle24.App;
 
@@ -244,7 +244,7 @@ public sealed partial class MainForm
 
     private string AssetMarketState(string product) =>
 #if NEWUI
-        "info seulement, pas sur Coinbase • " +
+        "pas sur Coinbase : argent fictif seulement • " +
 #endif
         (_assetSnapshots.TryGetValue(product, out var snapshot)
             ? snapshot.IsOpen ? "marché ouvert" : $"marché fermé (dernier cours {snapshot.LastTradeUtc.ToLocalTime():dd/MM HH:mm})"

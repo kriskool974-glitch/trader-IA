@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Sentinelle24.Core;
 
 namespace Sentinelle24.App;
@@ -146,11 +146,8 @@ public sealed partial class MainForm
         _positionCards.CardClicked += card =>
         {
             if (card.Tag is PaperPosition position) OpenPositionDetails(position);
-#if NEWUI
+            // Clic sur une position = sa fiche (niveaux, résultat, fermer), dans les deux applis.
             else if (card.Tag is LeveragedPosition leveraged) OpenLeveragedPositionWindow(leveraged);
-#else
-            else if (card.Tag is LeveragedPosition) { _accountTab = "Agents IA"; ShowPage(AccountsPageIndex); }
-#endif
         };
         var scroll = new PagedHost(_positionCards, CardListControl.RowHeight);
         layout.Controls.Add(scroll, 0, 2);

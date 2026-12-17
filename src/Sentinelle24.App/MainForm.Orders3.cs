@@ -1,5 +1,4 @@
-#if NEWUI
-using Sentinelle24.Core;
+﻿using Sentinelle24.Core;
 
 namespace Sentinelle24.App;
 
@@ -103,7 +102,7 @@ public sealed partial class MainForm
         }
         if (!opened) return;
         UpdateQuickPosition();
-        if (_currentPageIndex == SimpleHomePageIndex) UpdatePortfolioHome();
+        if (_currentPageIndex == SimpleHomePageIndex) UpdateSimpleHome();
         if (ButtonTestMode) return;
         var verb = choice.Side == TradeSide.Long ? "ACHAT" : "VENTE";
         MessageBox.Show(
@@ -260,4 +259,3 @@ internal sealed class PositionWindow : Form
             Math.Max(0, Result(position.TargetPrice)), 0, position.Notional), position.Side);
     }
 }
-#endif

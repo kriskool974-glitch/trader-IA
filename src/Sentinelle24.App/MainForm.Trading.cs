@@ -304,15 +304,10 @@ public sealed partial class MainForm
     // ---------------------------------------------------------------- ordres
 
     /// <summary>
-    /// Trader IA 3 : on trade sur Coinbase uniquement. Actions, ETF, forex, indices et matières premières
-    /// restent affichés pour information (et pour l'ambiance générale), mais ne s'achètent pas, même en fictif.
+    /// En argent fictif, tout ce qui est affiché s'achète et se vend (décision de Christophe, 14/12/2026),
+    /// marché ouvert seulement. Les ordres réels, eux, resteront limités aux cryptos Coinbase et verrouillés.
     /// </summary>
-    private static bool TradableHere(string product) =>
-#if NEWUI
-        !IsTraditional(product);
-#else
-        true;
-#endif
+    private static bool TradableHere(string product) => true;
 
     private bool ManualTradingAllowed(string? product = null)
     {
@@ -1509,12 +1504,7 @@ public sealed partial class MainForm
             await SellProductAsync(_quickProduct, false);
             return;
         }
-#if NEWUI
         await OpenQuickOrderWindowAsync(TradeSide.Short);
-        return;
-#else
-        await QuickLeveragedAsync(TradeSide.Short);
-#endif
     }
 
     private async Task QuickCloseAsync()
@@ -1530,35 +1520,8 @@ public sealed partial class MainForm
 
     private async Task QuickBuyAsync()
     {
-#if NEWUI
-        // Trader IA 3 : fenêtre « avant d'acheter » avec l'effet du stop, de l'objectif et du levier.
+        // Fenêtre « avant d'acheter » avec l'effet du stop, de l'objectif et du levier (les deux applis).
         await OpenQuickOrderWindowAsync(TradeSide.Long);
-#else
-        if (QuickLeverage > 1)
-        {
-            await QuickLeveragedAsync(TradeSide.Long);
-            return;
-        }
-        if (!ManualTradingAllowed(_quickProduct) || _quickAmount is null || _quickStop is null || _quickTarget is null) return;
-        var quote = _quickQuote ?? await FetchTradingQuoteAsync(_quickProduct, _lifetimeCts.Token);
-        if (quote is null)
-        {
-            MessageBox.Show("Cours Coinbase indisponible pour le moment.", "Trader IA",
-                MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return;
-        }
-        var request = new TradeTicketRequest(
-            _quickProduct, TicketOrderType.Market, (double)_quickAmount.Value, quote.Ask, quote.Bid, null,
-            QuickProtection(true), QuickProtection(false));
-        var plan = TradeTicketCalculator.Plan(request, _portfolio.Costs, _portfolio.Cash, _riskSettings.MinimumOrderAmount);
-        if (!plan.IsValid)
-        {
-            MessageBox.Show(string.Join("\n", plan.Errors), "Trader IA — ordre refusé",
-                MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return;
-        }
-        await ExecuteTicketAsync(request, plan, 0);
-#endif
     }
 
     // ---------------------------------------------------------------- Moniteur IA
