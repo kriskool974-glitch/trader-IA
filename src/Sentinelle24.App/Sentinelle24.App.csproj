@@ -10,10 +10,10 @@
     <AssemblyName>TraderIA</AssemblyName>
     <ApplicationIcon>TraderIA.ico</ApplicationIcon>
     <RootNamespace>Sentinelle24.App</RootNamespace>
-    <Version>2.12.2</Version>
-    <AssemblyVersion>2.12.2.0</AssemblyVersion>
-    <FileVersion>2.12.2.0</FileVersion>
-    <InformationalVersion>2.12.2-trader-ai-v2-multi-ai</InformationalVersion>
+    <Version>2.12.3</Version>
+    <AssemblyVersion>2.12.3.0</AssemblyVersion>
+    <FileVersion>2.12.3.0</FileVersion>
+    <InformationalVersion>2.12.3-trader-ai-v2-multi-ai</InformationalVersion>
     <Product>Trader AI V2 multi AI</Product>
     <Description>Trader AI V2 multi AI : conseil de plusieurs IA gratuites (Gemini, Mistral, Groq, Ollama), crypto, actions, ETF et matières premières, agents IA, argent fictif. Les ordres réels restent verrouillés.</Description>
     <Authors>Christophe B.</Authors>

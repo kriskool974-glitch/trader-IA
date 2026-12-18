@@ -380,7 +380,8 @@ public sealed partial class MainForm
     {
         bool Open(string product) =>
             !product.EndsWith("-USDC", StringComparison.OrdinalIgnoreCase) &&
-            (!TraditionalMarkets.TryGet(product, out _) || _assetSnapshots.TryGetValue(product, out var snapshot) && snapshot.IsOpen);
+            (!TraditionalMarkets.TryGet(product, out _) || TrendHold.IsValidated(product) ||
+             _assetSnapshots.TryGetValue(product, out var snapshot) && snapshot.IsOpen);
         var promising = _lastHierarchy
             .Where(pair => Math.Abs(pair.Value.FinalScore) >= 0.12)
             .OrderByDescending(pair => Math.Abs(pair.Value.FinalScore))
@@ -399,7 +400,7 @@ public sealed partial class MainForm
     private void MarkLeverageBooks(IReadOnlyDictionary<string, MarketQuote> quotes)
     {
         var now = DateTimeOffset.UtcNow;
-        var fresh = quotes.Where(pair => pair.Value.IsFresh(now, MaximumQuoteAge))
+        var fresh = quotes.Where(pair => pair.Value.IsFresh(now, QuoteAgeFor(pair.Key)))
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
         var closed = _demoLeverage.Mark(fresh, now).Select(trade => (Book: "Démo", Trade: trade))
             .Concat(_agentBook.Mark(fresh, now).Select(trade => (Book: "Agents IA", Trade: trade)))
@@ -425,6 +426,31 @@ public sealed partial class MainForm
         if (_currentPageIndex == AccountsPageIndex && closed.Count > 0) ShowPage(AccountsPageIndex);
     }
 
+    /// <summary>
+    /// Actions / ETF / indices : cours Yahoo rechargés toutes les 60 s. Avant la 2.12.3, l'agent trader exigeait un cours
+    /// de moins de 20 s comme pour les cryptos, et ignorait donc ces marchés les deux tiers du temps.
+    /// </summary>
+    private static readonly TimeSpan AssetQuoteMaximumAge = TimeSpan.FromMinutes(3);
+
+    private static TimeSpan QuoteAgeFor(string product) =>
+        TraditionalMarkets.IsTraditional(product) ? AssetQuoteMaximumAge : MaximumQuoteAge;
+
+    private AgentWatchStatus ClosedMarketStatus(string product)
+    {
+        var held = _agentBook.Positions.Any(position => position.Product.Equals(product, StringComparison.OrdinalIgnoreCase));
+        var state = TrendHoldFor(product);
+        var rule = state is null
+            ? "Historique de la règle en cours de chargement."
+            : state.InMarket
+                ? $"Règle du jour : ACHAT (clôture {state.Gap:+0.0 %;-0.0 %} au-dessus de sa moyenne)."
+                : $"Règle du jour : hors marché (clôture {state.Gap:+0.0 %;-0.0 %} par rapport à sa moyenne).";
+        var loaded = _assetSnapshots.ContainsKey(product);
+        var next = held ? "position gardée ; décision à la réouverture"
+            : state?.InMarket == true ? "achat à l'ouverture de la bourse" : "aucun achat tant que la tendance est cassée";
+        return new AgentWatchStatus(product, 0, loaded ? "BOURSE FERMÉE" : "COURS EN CHARGEMENT",
+            $"{rule} L'agent n'achète que pendant les heures d'ouverture.", next, held, false, state?.InMarket == true ? 0.5 : 1);
+    }
+
     private async Task RunAgentTradersAsync()
     {
         if (_agentCycleRunning) return;
@@ -439,8 +465,15 @@ public sealed partial class MainForm
                 _agentStatuses.Remove(stale);
             foreach (var product in watched)
             {
-                if (trading) await RefreshDepthIfStaleAsync(product);
-                if (!_quotes.TryGetValue(product, out var quote) || !quote.IsFresh(now, MaximumQuoteAge)) continue;
+                var isAsset = TraditionalMarkets.TryGet(product, out _);
+                if (isAsset && !(_assetSnapshots.TryGetValue(product, out var assetSnapshot) && assetSnapshot.IsOpen))
+                {
+                    // Bourse fermée (ou cours pas encore chargé) : rien n'est acheté, mais le fil dit ce qui se passera à l'ouverture.
+                    _agentStatuses[product] = ClosedMarketStatus(product);
+                    continue;
+                }
+                if (trading && !isAsset) await RefreshDepthIfStaleAsync(product);
+                if (!_quotes.TryGetValue(product, out var quote) || !quote.IsFresh(now, QuoteAgeFor(product))) continue;
                 var verdict = EvaluateAgents(product);
                 DateTimeOffset? lastTrade = _agentLastTrade.TryGetValue(product, out var last) ? last : null;
                 _agentStatuses[product] = AgentTrader.Explain(verdict, product, _agentBook, _agentTraderSettings, now,
